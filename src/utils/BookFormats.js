@@ -192,7 +192,7 @@ function inflateRaw(input, start, end, expected) {
       const distance = distBase[ds] + readBits(distExtra[ds])
       if (distance > used) throw new Error('DEFLATE distance 超出输出范围')
       ensure(length)
-      for (let j = 0; j < length; j++) out[used] = out[used++ - distance]
+      for (let j = 0; j < length; j++) { out[used] = out[used - distance]; used++ }
     }
   }
   return out.slice(0, used)
@@ -202,7 +202,8 @@ function inflateZlib(data) {
   if (data.length < 6) throw new Error('zlib 数据太短')
   const cmf = data[0], flg = data[1]
   if ((cmf & 15) !== 8 || (((cmf << 8) | flg) % 31) !== 0) throw new Error('UMD zlib 头无效')
-  const start = (flg & 32) ? 6 : 2
+  if (flg & 32) throw new Error('暂不支持带预设字典的 zlib 数据')
+  const start = 2
   return inflateRaw(data, start, data.length - 4, 4096)
 }
 
