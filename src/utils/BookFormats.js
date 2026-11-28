@@ -3,7 +3,7 @@
  * ZIP/DEFLATE and UMD zlib streams are decoded in JS; pagination stays native.
  */
 
-import { readBinary } from './BookBinary.js'
+import { readBinary, readBookSource } from './BookBinary.js'
 
 const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 const MAX_ENTRY_BYTES = 32 * 1024 * 1024
@@ -424,9 +424,9 @@ function parseUmd(bytes) {
 export async function parseBookFile(path) {
   const ext = String(path || '').split('.').pop().toLowerCase()
   if (ext !== 'epub' && ext !== 'umd') {
-    const value = await readBinary(path)
-    const bytes = bytesOf(value)
-    return { text: decodeUtf8(bytes), title: '', format: 'TXT', chapters: [] }
+    const value = await readBookSource(path)
+    const text = typeof value === 'string' ? value : decodeUtf8(bytesOf(value))
+    return { text, title: '', format: 'TXT', chapters: [] }
   }
   const bytes = bytesOf(await readBinary(path))
   return ext === 'epub' ? parseEpub(bytes) : parseUmd(bytes)
