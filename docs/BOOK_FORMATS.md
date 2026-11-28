@@ -29,6 +29,6 @@ HyperFile 的本地阅读器通过 `BookFormats.js` 将不同电子书格式转�
 
 - EPUB/UMD 二进制读取由 `hyperfile_local_ops.readBinary(path)` 提供，返回 `ArrayBuffer`。
 - `tools/build-httpd.sh` 会从 `native/local_ops_plugin.c` 重建该 JSAPI 插件；CI 构建 AMR 时会执行该脚本。
-- 单文件读取上限为 64 MiB，单个解压条目上限为 32 MiB。
+- 单文件读取上限为 64 MiB，单个解压条目上限为 32 MiB，解析后的正文上限为 8 Mi 字符。
 - 解析完成后复用原生分页接口；原生接口不可用时保留 JS 分页回退。
 - 书架保存解析后的文本和分页缓存，重设字号/行距时不必再次解包原始 EPUB/UMD。
