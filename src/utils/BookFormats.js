@@ -310,14 +310,18 @@ function parseEpub(bytes) {
   if (navItem) {
     const nav = decodeUtf8(zipRead(bytes, entries, navItem.path))
     const links = /<a\b[^>]*href\s*=\s*([\"'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi
-    while ((match = links.exec(nav))) labels[match[2].split('#')[0]] = cleanXhtml(match[3]).replace(/\n/g, ' ').trim()
+    const navBase = navItem.path.slice(0, Math.max(0, navItem.path.lastIndexOf('/')))
+    while ((match = links.exec(nav))) labels[normalizeZipPath(navBase, match[2])] = cleanXhtml(match[3]).replace(/\n/g, ' ').trim()
   } else if (tocId && manifest[tocId]) {
     const ncx = decodeUtf8(zipRead(bytes, entries, manifest[tocId].path))
     const points = /<navPoint\b[\s\S]*?<\/navPoint>/gi
     while ((match = points.exec(ncx))) {
       const src = match[0].match(/<content\b[^>]*src\s*=\s*([\"'])(.*?)\1/i)
       const label = match[0].match(/<text\b[^>]*>([\s\S]*?)<\/text>/i)
-      if (src && label) labels[src[2].split('#')[0]] = xmlText(label[2]).trim()
+      if (src && label) {
+        const ncxBase = manifest[tocId].path.slice(0, Math.max(0, manifest[tocId].path.lastIndexOf('/')))
+        labels[normalizeZipPath(ncxBase, src[2])] = xmlText(label[2]).trim()
+      }
     }
   }
   const refs = /<itemref\b[^>]*>/gi
