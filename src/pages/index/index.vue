@@ -188,9 +188,9 @@
         </div>
         <text class="file-actions-empty" v-if="selectedEntry && !selectedEntry.isDirectory && !textExtensions[selectedEntry.extension] && selectedEntry.extension !== 'AMR' && selectedEntry.extension !== 'SH'">暂无可用打开方式</text>
         <text class="file-actions-section">书籍</text>
-        <div class="file-action-row" v-if="selectedEntry && !selectedEntry.isDirectory && selectedEntry.extension === 'TXT'" @click="AddToShelf">
+        <div class="file-action-row" v-if="selectedEntry && !selectedEntry.isDirectory && (selectedEntry.extension === 'TXT' || selectedEntry.extension === 'EPUB' || selectedEntry.extension === 'UMD')" @click="AddToShelf">
           <text class="file-action-name">加入书架</text>
-          <text class="file-action-description">按当前阅读设置预分页并生成目录，秒开续读</text>
+          <text class="file-action-description">解析书籍并按当前阅读设置使用原生分页，生成目录与缓存</text>
         </div>
         <text class="file-actions-section">文件操作</text>
         <div class="file-action-row" v-if="selectedEntry && !selectedEntry.isDirectory" @click="CopyToClipboard">
@@ -406,7 +406,7 @@ function iconPathForName(name, directory) {
 
 // 可用内置阅读器打开的文本类扩展名
 const TEXT_EXTS = {
-  TXT: 1, MD: 1, LOG: 1, NOTE: 1, SRT: 1, INI: 1, CFG: 1, CONF: 1,
+  TXT: 1, EPUB: 1, UMD: 1, MD: 1, LOG: 1, NOTE: 1, SRT: 1, INI: 1, CFG: 1, CONF: 1,
   JSON: 1, XML: 1, YML: 1, YAML: 1, CSV: 1,
   SH: 1, JS: 1, PY: 1, C: 1, CPP: 1, H: 1, JAVA: 1, TS: 1, CSS: 1, LUA: 1, SQL: 1,
   HTML: 1, HTM: 1
