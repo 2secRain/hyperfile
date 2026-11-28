@@ -548,6 +548,54 @@ static char *chapter_title(const char *text, size_t length)
     return title;
 }
 
+
+static JSValue js_read_binary(JSContext *ctx, JSValueConst this_val,
+                              int argc, JSValueConst *argv)
+{
+    const char *path;
+    FILE *fp;
+    long file_size;
+    uint8_t *buffer;
+    JSValue result;
+    (void)this_val;
+
+    if (argc < 1) return JS_ThrowTypeError(ctx, "readBinary requires a file path");
+    path = JS_ToCString(ctx, argv[0]);
+    if (!path) return JS_EXCEPTION;
+    fp = fopen(path, "rb");
+    if (!fp) {
+        int saved = errno;
+        JS_FreeCString(ctx, path);
+        return rejected(ctx, "readBinary fopen", saved);
+    }
+    JS_FreeCString(ctx, path);
+    if (fseek(fp, 0, SEEK_END) != 0 || (file_size = ftell(fp)) < 0 ||
+        fseek(fp, 0, SEEK_SET) != 0) {
+        int saved = errno ? errno : EIO;
+        fclose(fp);
+        return rejected(ctx, "readBinary seek", saved);
+    }
+    if ((unsigned long)file_size > 64UL * 1024UL * 1024UL) {
+        fclose(fp);
+        return JS_ThrowRangeError(ctx, "readBinary file exceeds 64 MiB limit");
+    }
+    buffer = (uint8_t *)malloc(file_size ? (size_t)file_size : 1);
+    if (!buffer) {
+        fclose(fp);
+        return JS_ThrowOutOfMemory(ctx);
+    }
+    if (file_size && fread(buffer, 1, (size_t)file_size, fp) != (size_t)file_size) {
+        int saved = ferror(fp) ? (errno ? errno : EIO) : EIO;
+        free(buffer);
+        fclose(fp);
+        return rejected(ctx, "readBinary fread", saved);
+    }
+    fclose(fp);
+    result = JS_NewArrayBufferCopy(ctx, buffer, (size_t)file_size);
+    free(buffer);
+    return result;
+}
+
 static JSValue js_build_pages(JSContext *ctx, JSValueConst this_val,
                               int argc, JSValueConst *argv)
 {
@@ -736,6 +784,7 @@ static int module_init(JSContext *ctx, JSModuleDef *m)
     JS_SetPropertyStr(ctx, api, "runScript", JS_NewCFunction(ctx, js_run_script, "runScript", 1));
     JS_SetPropertyStr(ctx, api, "taskStatus", JS_NewCFunction(ctx, js_task_status, "taskStatus", 1));
     JS_SetPropertyStr(ctx, api, "buildPages", JS_NewCFunction(ctx, js_build_pages, "buildPages", 3));
+    JS_SetPropertyStr(ctx, api, "readBinary", JS_NewCFunction(ctx, js_read_binary, "readBinary", 1));
     JS_SetModuleExport(ctx, m, "default", api);
     return 0;
 }
