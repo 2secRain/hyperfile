@@ -270,6 +270,7 @@ function xmlText(value) {
 }
 
 function cleanXhtml(source) {
+  source = source.replace(/<head\b[\s\S]*?<\/head\s*>/gi, '')
   let value = source.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
     .replace(/<style\b[\s\S]*?<\/style\s*>/gi, '')
     .replace(/<(br|\/p|\/div|\/h[1-6]|\/li|\/tr|\/section|\/article)\b[^>]*>/gi, '\n')
