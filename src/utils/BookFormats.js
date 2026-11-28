@@ -87,9 +87,8 @@ function huffman(lengths) {
     const len = lengths[sym]
     if (!len) continue
     const canonical = next[len]++
-    const reversed = reverseBits(canonical, len)
     if (!tables[len]) tables[len] = []
-    tables[len][reversed] = sym
+    tables[len][canonical] = sym
   }
   return { tables, max }
 }
@@ -411,12 +410,12 @@ function parseUmd(bytes) {
     const title = chapterTitles[i].replace(/\s+/g, ' ').trim()
     if (!title) continue
     const charOffset = Math.max(0, Math.min(decoded.length, Math.floor(chapterOffsets[i] / (zeros > 16 ? 2 : 1))))
-    insertions.push({ offset: charOffset, title })
+    insertions.push({ offset: charOffset, title, number: i + 1 })
   }
   insertions.sort((a, b) => b.offset - a.offset)
   for (let i = 0; i < insertions.length; i++) {
     const item = insertions[i]
-    decoded = decoded.slice(0, item.offset) + '\n\nChapter ' + (i + 1) + ': ' + item.title + '\n' + decoded.slice(item.offset)
+    decoded = decoded.slice(0, item.offset) + '\n\nChapter ' + item.number + ': ' + item.title + '\n' + decoded.slice(item.offset)
   }
   return { text: decoded, title: metadata[2] || '', format: 'UMD', chapters: chapterTitles }
 }
