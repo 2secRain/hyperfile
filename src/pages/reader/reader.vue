@@ -294,8 +294,9 @@ export default {
           this.rawText = '读取失败：' + (e && e.message ? e.message : e)
           return
         }
-        const isTxt = /\.txt$/i.test(this.filePath) || /\.txt$/i.test(this.readerTitle)
-        if (isTxt && this.rawText.length <= PAGED_MAX_CHARS) {
+        const extension = String(this.filePath).split('.').pop().toLowerCase()
+        const isBook = extension === 'txt' || extension === 'epub' || extension === 'umd'
+        if (isBook && this.rawText.length <= PAGED_MAX_CHARS) {
           this.mode = 'paged'
           this.book = null
           await this.buildPagination(0)
