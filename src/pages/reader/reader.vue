@@ -102,7 +102,8 @@
 
 <script>
 import { fs } from '../../utils/FileSystem/FileSystem.js'
-import { buildPages, chapterIndexOf } from '../../utils/JsPagination.js'
+import { buildPages, buildPagesNative, chapterIndexOf } from '../../utils/JsPagination.js'
+import { parseBookFile } from '../../utils/BookFormats.js'
 import { getReaderTarget, getReaderSettings, setReaderSettings, loadReaderSettings } from '../../utils/ReaderSession.js'
 import { loadChunk, chunkIndexOf, CHUNK_PAGES, updateProgress, addBook } from '../../utils/Bookshelf.js'
 
@@ -286,8 +287,8 @@ export default {
         await this.loadHistory()
         const saved = this.history.find(item => item && item.path === this.filePath) || null
         try {
-          const text = await fs.readFile(this.filePath)
-          const decoded = decodeText(text)
+          const parsed = await parseBookFile(this.filePath)
+          const decoded = String(parsed && parsed.text || '')
           this.rawText = decoded.length ? decoded : '（空文件）'
         } catch (e) {
           this.rawText = '读取失败：' + (e && e.message ? e.message : e)
@@ -297,7 +298,7 @@ export default {
         if (isTxt && this.rawText.length <= PAGED_MAX_CHARS) {
           this.mode = 'paged'
           this.book = null
-          this.buildPagination(0)
+          await this.buildPagination(0)
           if (saved && Number.isFinite(Number(saved.page))) {
             this.currentPage = Math.max(0, Math.min(Number(saved.page), this.pages.length - 1))
           }
@@ -316,14 +317,16 @@ export default {
     unitsPerLine() {
       return Math.max(8, Math.floor(TEXT_WIDTH / (this.settings.fontSize / 2)))
     },
-    buildPagination(ratio) {
-      const result = buildPages(this.rawText, {
+    async buildPagination(ratio) {
+      const options = {
         unitsPerLine: this.unitsPerLine(),
         linesPerPage: this.linesPerPage()
-      })
-      this.pages = result.pages
-      this.chapters = result.chapters
-      const maxIndex = Math.max(0, result.pages.length - 1)
+      }
+      const native = await buildPagesNative(this.rawText, options)
+      const result = native ? native.result : buildPages(this.rawText, options)
+      this.pages = result.pages || []
+      this.chapters = result.chapters || []
+      const maxIndex = Math.max(0, this.pages.length - 1)
       this.currentPage = Math.min(Math.round(ratio * maxIndex), maxIndex)
     },
     async repaginate() {
@@ -333,7 +336,7 @@ export default {
       try {
         await new Promise(resolve => this.$page.setTimeout(resolve, 16))
         const ratio = this.pages.length > 1 ? this.currentPage / (this.pages.length - 1) : 0
-        this.buildPagination(ratio)
+        await this.buildPagination(ratio)
       } finally {
         this.busy = false
         this.busyMessage = ''
