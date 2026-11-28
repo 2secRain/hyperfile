@@ -181,7 +181,7 @@ export async function addBook(filePath, name, settings, sourcePath) {
   const entry = {
     id: id,
     name: String(name || parsed.title || filePath.split('/').pop() || '未命名'),
-    format: parsed.format || 'TXT',
+    format: /\\.(epub|umd)$/i.test(String(sourcePath || filePath)) ? String(sourcePath || filePath).split('.').pop().toUpperCase() : (parsed.format || 'TXT'),
     path: originalPath,
     sourcePath: sourcePath || filePath,
     fontSize: settings.fontSize,
