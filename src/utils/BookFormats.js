@@ -246,7 +246,7 @@ function zipRead(bytes, entries, name) {
 }
 
 function xmlAttr(tag, name) {
-  const re = new RegExp('(?:^|\\\\s)' + name + '\\\\s*=\\\\s*([\"\\\\'])(.*?)\\\\1', 'i')
+  const re = new RegExp("(?:^|\\s)" + name + "\\s*=\\s*([\"'])(.*?)\\1", "i")
   const match = tag.match(re)
   return match ? match[2] : ''
 }
