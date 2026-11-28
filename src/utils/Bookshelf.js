@@ -12,6 +12,7 @@
  */
 import { fs } from './FileSystem/FileSystem.js'
 import { buildPages, buildPagesNative } from './JsPagination.js'
+import { parseBookFile } from './BookFormats.js'
 
 const SHELF_DIR = '/userdisk/HyperFile_Data/bookshelf'
 const SHELF_FILE = SHELF_DIR + '/shelf.json'
@@ -147,8 +148,8 @@ export async function updateBookSettings(id, settings) {
  * 同一路径的旧条目会被替换（重复加入 = 按当前设置重新分页）。
  */
 export async function addBook(filePath, name, settings, sourcePath) {
-  const text = await fs.readFile(filePath)
-  const content = typeof text === 'string' ? text : (text ? String(text) : '')
+  const parsed = await parseBookFile(filePath)
+  const content = String(parsed && parsed.text || '')
   if (!content) throw new Error('文件为空')
   if (content.length > ADD_MAX_CHARS) throw new Error('文件过大（超过 ' + ADD_MAX_CHARS + ' 字符）')
 
@@ -161,7 +162,7 @@ export async function addBook(filePath, name, settings, sourcePath) {
   const bookDir = SHELF_DIR + '/' + id
   await fs.mkdir(bookDir)
   try {
-    await fs.writeFile(originalFile(id), text)
+    await fs.writeFile(originalFile(id), content)
     for (let start = 0; start < result.pages.length; start += CHUNK_PAGES) {
       const chunk = {
         start: start,
@@ -179,7 +180,8 @@ export async function addBook(filePath, name, settings, sourcePath) {
   const originalPath = originalFile(id)
   const entry = {
     id: id,
-    name: String(name || filePath.split('/').pop() || '未命名'),
+    name: String(name || parsed.title || filePath.split('/').pop() || '未命名'),
+    format: parsed.format || 'TXT',
     path: originalPath,
     sourcePath: sourcePath || filePath,
     fontSize: settings.fontSize,
