@@ -243,8 +243,15 @@ function zipRead(bytes, entries, name) {
   const start = p + 30 + u16(bytes, p + 26) + u16(bytes, p + 28)
   const end = start + entry.compressed
   if (end > bytes.length) throw new Error('EPUB ZIP 数据越界')
-  if (entry.method === 0) return bytes.slice(start, end)
-  if (entry.method === 8) return inflateRaw(bytes, start, end, entry.size)
+  if (entry.method === 0) {
+    if (entry.compressed !== entry.size) throw new Error('EPUB ZIP stored 项长度不一致')
+    return bytes.slice(start, end)
+  }
+  if (entry.method === 8) {
+    const data = inflateRaw(bytes, start, end, entry.size)
+    if (data.length !== entry.size) throw new Error('EPUB ZIP 解压长度不一致')
+    return data
+  }
   throw new Error('EPUB 不支持的 ZIP 压缩方式：' + entry.method)
 }
 
@@ -290,7 +297,7 @@ function parseEpub(bytes) {
   const container = decodeUtf8(zipRead(bytes, entries, 'META-INF/container.xml'))
   const root = container.match(/<rootfile\b[^>]*>/i)
   if (!root) throw new Error('EPUB container.xml 缺少 rootfile')
-  const opfPath = xmlAttr(root[0], 'full-path')
+  const opfPath = normalizeZipPath('', xmlAttr(root[0], 'full-path'))
   if (!opfPath) throw new Error('EPUB OPF 路径为空')
   const opf = decodeUtf8(zipRead(bytes, entries, opfPath))
   const base = opfPath.slice(0, Math.max(0, opfPath.lastIndexOf('/')))
