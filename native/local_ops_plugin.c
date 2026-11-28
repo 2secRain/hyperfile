@@ -566,14 +566,14 @@ static JSValue js_read_binary(JSContext *ctx, JSValueConst this_val,
     if (!fp) {
         int saved = errno;
         JS_FreeCString(ctx, path);
-        return rejected(ctx, "readBinary fopen", saved);
+        return JS_ThrowTypeError(ctx, "readBinary fopen failed: %s", strerror(saved));
     }
     JS_FreeCString(ctx, path);
     if (fseek(fp, 0, SEEK_END) != 0 || (file_size = ftell(fp)) < 0 ||
         fseek(fp, 0, SEEK_SET) != 0) {
         int saved = errno ? errno : EIO;
         fclose(fp);
-        return rejected(ctx, "readBinary seek", saved);
+        return JS_ThrowTypeError(ctx, "readBinary seek failed: %s", strerror(saved));
     }
     if ((unsigned long)file_size > 64UL * 1024UL * 1024UL) {
         fclose(fp);
@@ -588,7 +588,7 @@ static JSValue js_read_binary(JSContext *ctx, JSValueConst this_val,
         int saved = ferror(fp) ? (errno ? errno : EIO) : EIO;
         free(buffer);
         fclose(fp);
-        return rejected(ctx, "readBinary fread", saved);
+        return JS_ThrowTypeError(ctx, "readBinary fread failed: %s", strerror(saved));
     }
     fclose(fp);
     result = JS_NewArrayBufferCopy(ctx, buffer, (size_t)file_size);
