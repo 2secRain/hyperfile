@@ -7,6 +7,7 @@ import { readBinary, readBookSource } from './BookBinary.js'
 
 const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 const MAX_ENTRY_BYTES = 32 * 1024 * 1024
+const MAX_BOOK_TEXT_CHARS = 8 * 1024 * 1024
 
 function bytesOf(value) {
   if (value instanceof Uint8Array) return value
@@ -55,6 +56,7 @@ function decodeUtf16LE(bytes) {
 function concatBytes(parts) {
   let length = 0
   for (let i = 0; i < parts.length; i++) length += parts[i].length
+  if (length > MAX_BOOK_TEXT_CHARS * 2) throw new Error('UMD 解压正文超过 16 MiB 限制')
   const out = new Uint8Array(length)
   let offset = 0
   for (let i = 0; i < parts.length; i++) { out.set(parts[i], offset); offset += parts[i].length }
@@ -337,9 +339,10 @@ function parseEpub(bytes) {
     let chapter = cleanXhtml(html)
     if (!chapter) continue
     const label = labels[item.path] || (html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i) || [,''])[1]
-    const chapterTitle = xmlText(label).replace(/\s+/g, ' ').trim() || ('第' + (number + 1) + '章')
+    const chapterTitle = (xmlText(label).replace(/\s+/g, ' ').trim() || ('第' + (number + 1) + '章')).slice(0, 35)
     number++
     text += (text ? '\n\n' : '') + 'Chapter ' + number + ': ' + chapterTitle + '\n' + chapter
+    if (text.length > MAX_BOOK_TEXT_CHARS) throw new Error('EPUB 正文超过 8 MiB 字符限制')
     chapters.push(chapterTitle)
   }
   if (!text) throw new Error('EPUB 没有可读取的正文章节')
@@ -409,7 +412,7 @@ function parseUmd(bytes) {
   if (!decoded.trim()) throw new Error('UMD 正文为空')
   const insertions = []
   for (let i = 0; i < chapterOffsets.length && i < chapterTitles.length; i++) {
-    const title = chapterTitles[i].replace(/\s+/g, ' ').trim()
+    const title = chapterTitles[i].replace(/\s+/g, ' ').trim().slice(0, 35)
     if (!title) continue
     const charOffset = Math.max(0, Math.min(decoded.length, Math.floor(chapterOffsets[i] / 2)))
     insertions.push({ offset: charOffset, title, number: i + 1 })
