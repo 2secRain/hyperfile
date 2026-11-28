@@ -405,16 +405,13 @@ function parseUmd(bytes) {
   }
   if (!compressed.length) throw new Error('UMD 中没有找到文本正文数据块')
   const body = concatBytes(compressed)
-  let decoded
-  let zeros = 0
-  for (let i = 1; i < Math.min(body.length, 512); i += 2) if (body[i] === 0) zeros++
-  decoded = zeros > 16 ? decodeUtf16LE(body) : decodeUtf8(body)
+  let decoded = decodeUtf16LE(body).replace(/[\u2028\u2029]/g, '\n').replace(/^\uFEFF/, '')
   if (!decoded.trim()) throw new Error('UMD 正文为空')
   const insertions = []
   for (let i = 0; i < chapterOffsets.length && i < chapterTitles.length; i++) {
     const title = chapterTitles[i].replace(/\s+/g, ' ').trim()
     if (!title) continue
-    const charOffset = Math.max(0, Math.min(decoded.length, Math.floor(chapterOffsets[i] / (zeros > 16 ? 2 : 1))))
+    const charOffset = Math.max(0, Math.min(decoded.length, Math.floor(chapterOffsets[i] / 2)))
     insertions.push({ offset: charOffset, title, number: i + 1 })
   }
   insertions.sort((a, b) => b.offset - a.offset)
