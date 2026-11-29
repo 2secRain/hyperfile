@@ -66,7 +66,7 @@ static int zip_read(const unsigned char *b,size_t n,ZipEntry *z,unsigned char **
     if(z->method==0){if(z->csize!=z->usize){free(o);set_error(err,"stored ZIP size mismatch");return -1;}memcpy(o,b+p,z->usize);}
     else if(z->method==8){mz_stream s;memset(&s,0,sizeof(s));s.next_in=(const unsigned char*)(b+p);s.avail_in=z->csize;s.next_out=o;s.avail_out=z->usize;
         if(mz_inflateInit2(&s,-MZ_DEFAULT_WINDOW_BITS)!=MZ_OK){free(o);set_error(err,"inflate init failed");return -1;}
-        int rc=mz_inflate(&s,MZ_FINISH);mz_mz_inflateEnd(&s);if(rc!=MZ_STREAM_END||s.total_out!=z->usize){free(o);set_error(err,"ZIP deflate failed");return -1;}}
+        int rc=mz_inflate(&s,MZ_FINISH);mz_inflateEnd(&s);if(rc!=MZ_STREAM_END||s.total_out!=z->usize){free(o);set_error(err,"ZIP deflate failed");return -1;}}
     else {free(o);set_error(err,"unsupported ZIP compression method");return -1;}
     *out=o;*olen=z->usize;return 0;
 }
