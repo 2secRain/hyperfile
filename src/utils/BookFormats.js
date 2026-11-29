@@ -63,7 +63,7 @@ function decodeUtf16LE(bytes) {
     }
   }
   if (units.length) chunks.push(String.fromCharCode.apply(null, units))
-  return chunks.join('').replace(/\\u0000+$/g, '')
+  return chunks.join('').replace(/\u0000+$/g, '')
 }
 
 function concatBytes(parts) {
