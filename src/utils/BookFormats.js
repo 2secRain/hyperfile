@@ -454,7 +454,7 @@ export async function parseBookFile(path) {
     return { text, title: '', format: 'TXT', chapters: [] }
   }
   if (ext === 'epub') {
-    const module = await import('hyperfile_local_ops').then(m => m.default || m)
+    const module = await import('hyperfile_file_ext_epub').then(m => m.default || m)
     if (!module || typeof module.startEpubParse !== 'function' || typeof module.pollEpubParse !== 'function') {
       throw new Error('当前 HyperFile 原生模块不支持异步 EPUB 解析，请更新应用包')
     }
