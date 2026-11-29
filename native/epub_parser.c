@@ -76,7 +76,8 @@ static char *attr(const char *tag,const char *key){
     return NULL;
 }
 static char *resolve_path(const char *base,const char *rel){
-    char tmp[2048];if(rel[0]=='/')snprintf(tmp,sizeof(tmp),"%s",rel+1);else snprintf(tmp,sizeof(tmp),"%s%s",base,rel);
+    char tmp[2048],clean[2048];size_t rl=strcspn(rel,"?#");if(rl>=sizeof(clean))return NULL;memcpy(clean,rel,rl);clean[rl]=0;
+    if(clean[0]=='/')snprintf(tmp,sizeof(tmp),"%s",clean+1);else snprintf(tmp,sizeof(tmp),"%s%s",base,clean);
     char *parts[256];int count=0;char *copy=strdup(tmp),*save=NULL,*tok;if(!copy)return NULL;
     for(tok=strtok_r(copy,"/",&save);tok&&count<256;tok=strtok_r(NULL,"/",&save)){if(!strcmp(tok,".")||!*tok)continue;if(!strcmp(tok,"..")){if(count)count--;continue;}parts[count++]=tok;}
     Buffer b={0};for(int i=0;i<count;i++){if(i)append(&b,"/",1);append(&b,parts[i],strlen(parts[i]));}free(copy);return b.p?b.p:strdup("");
