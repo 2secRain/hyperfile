@@ -3,6 +3,7 @@
  * ZIP central-directory + stored/deflate entries, OPF spine, XHTML text.
  * SPDX-License-Identifier: AGPL-3.0
  */
+#define _GNU_SOURCE
 #include "epub_parser.h"
 #include <errno.h>
 #include <stdio.h>
@@ -87,14 +88,38 @@ static int xml_text(Buffer *b,const char *s,size_t n){
         if(append(b,s+i,1))return -1;i++;
     }return 0;
 }
+static char *extract_html_title(const char *html) {
+    const char *p=strstr(html,"<title");
+    if(!p)p=strstr(html,"<TITLE");
+    if(!p)return NULL;
+    p=strchr(p,'>');if(!p)return NULL;p++;
+    const char *e=strstr(p,"</title>");if(!e)e=strstr(p,"</TITLE>");
+    if(!e)return NULL;
+    Buffer b={0};if(xml_text(&b,p,(size_t)(e-p))){free(b.p);return NULL;}
+    if(b.p){for(size_t i=0;i<b.n;i++)if(b.p[i]=='\n'||b.p[i]=='\r')b.p[i]=' ';}
+    return b.p;
+}
 static int html_to_text(const char *html,Buffer *out){
-    int skip=0;const char *p=html;
-    while(*p){if(*p=='<'){const char *e=strchr(p,'>');if(!e)break;char tag[64];size_t l=(size_t)(e-p+1);size_t k=0;while(p[1+k]&&p[1+k]!='>'&&p[1+k]!='/'&&p[1+k]!=' '&&k<sizeof(tag)-1){tag[k]=(char)p[1+k];k++;}tag[k]=0;
+    int skip=0,head=0;const char *p=html;
+    while(*p){
+        if(*p=='<'){
+            const char *e=strchr(p,'>');if(!e)break;
+            char tag[64];size_t k=0;
+            while(p[1+k]&&p[1+k]!='>'&&p[1+k]!='/'&&p[1+k]!=' '&&p[1+k]!='\t'&&k<sizeof(tag)-1){tag[k]=(char)p[1+k];k++;}tag[k]=0;
+            if(!strcmp(tag,"head"))head=1;
+            if(!strcmp(tag,"/head"))head=0;
             if(!strcmp(tag,"script")||!strcmp(tag,"style"))skip=1;
             if(!strcmp(tag,"/script")||!strcmp(tag,"/style"))skip=0;
-            if(!skip&&(!strcmp(tag,"p")||!strcmp(tag,"/p")||!strcmp(tag,"br")||!strcmp(tag,"/div")||!strcmp(tag,"/h1")||!strcmp(tag,"/h2")||!strcmp(tag,"/h3")||!strcmp(tag,"/li")||!strcmp(tag,"/section"))){if(out->n&&out->p[out->n-1]!='\n')append(out,"\n",1);}
+            if(!skip&&!head&&(!strcmp(tag,"p")||!strcmp(tag,"/p")||!strcmp(tag,"br")||!strcmp(tag,"/div")||!strcmp(tag,"/h1")||!strcmp(tag,"/h2")||!strcmp(tag,"/h3")||!strcmp(tag,"/li")||!strcmp(tag,"/section")||!strcmp(tag,"/article"))){
+                if(out->n&&out->p[out->n-1]!='\n'&&append(out,"\n",1))return -1;
+            }
             p=e+1;
-        }else{const char *e=strchr(p,'<');size_t l=e?(size_t)(e-p):strlen(p);if(!skip&&xml_text(out,p,l))return -1;p+=l;}}
+        }else{
+            const char *e=strchr(p,'<');size_t l=e?(size_t)(e-p):strlen(p);
+            if(!skip&&!head&&xml_text(out,p,l))return -1;
+            p+=l;
+        }
+    }
     return 0;
 }
 char *hf_epub_parse_file(const char *path,char **title_out,char **error_out){
