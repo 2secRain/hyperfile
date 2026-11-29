@@ -89,8 +89,7 @@ static int xml_text(Buffer *b,const char *s,size_t n){
 }
 static int html_to_text(const char *html,Buffer *out){
     int skip=0;const char *p=html;
-    while(*p){if(*p=='<'){const char *e=strchr(p,'>');if(!e)break;char tag[64];size_t l=(size_t)(e-p+1);size_t j=1;while(j<l&&html[p-html+j] )j++; /* replaced below */
-            size_t k=0;while(p[1+k]&&p[1+k]!='>'&&p[1+k]!='/'&&p[1+k]!=' '&&k<sizeof(tag)-1){tag[k]=(char)p[1+k];k++;}tag[k]=0;
+    while(*p){if(*p=='<'){const char *e=strchr(p,'>');if(!e)break;char tag[64];size_t l=(size_t)(e-p+1);size_t k=0;while(p[1+k]&&p[1+k]!='>'&&p[1+k]!='/'&&p[1+k]!=' '&&k<sizeof(tag)-1){tag[k]=(char)p[1+k];k++;}tag[k]=0;
             if(!strcmp(tag,"script")||!strcmp(tag,"style"))skip=1;
             if(!strcmp(tag,"/script")||!strcmp(tag,"/style"))skip=0;
             if(!skip&&(!strcmp(tag,"p")||!strcmp(tag,"/p")||!strcmp(tag,"br")||!strcmp(tag,"/div")||!strcmp(tag,"/h1")||!strcmp(tag,"/h2")||!strcmp(tag,"/h3")||!strcmp(tag,"/li")||!strcmp(tag,"/section"))){if(out->n&&out->p[out->n-1]!='\n')append(out,"\n",1);}
