@@ -689,33 +689,6 @@ static JSValue js_poll_epub_parse(JSContext *ctx, JSValueConst this_val,
     return result;
 }
 
-static JSValue js_parse_epub(JSContext *ctx, JSValueConst this_val,
-                             int argc, JSValueConst *argv)
-{
-    const char *path;
-    char *title = NULL, *error = NULL, *text;
-    JSValue result;
-    (void)this_val;
-    if (argc < 1) return JS_ThrowTypeError(ctx, "parseEpub requires a file path");
-    path = JS_ToCString(ctx, argv[0]);
-    if (!path) return JS_EXCEPTION;
-    text = hf_epub_parse_file(path, &title, &error);
-    JS_FreeCString(ctx, path);
-    if (!text) {
-        JSValue ex = JS_NewError(ctx);
-        JS_SetPropertyStr(ctx, ex, "message", JS_NewString(ctx, error ? error : "EPUB parse failed"));
-        free(error);
-        free(title);
-        return JS_Throw(ctx, ex);
-    }
-    result = JS_NewObject(ctx);
-    JS_SetPropertyStr(ctx, result, "text", JS_NewString(ctx, text));
-    JS_SetPropertyStr(ctx, result, "title", JS_NewString(ctx, title ? title : ""));
-    free(text);
-    free(title);
-    return result;
-}
-
 static JSValue js_build_pages(JSContext *ctx, JSValueConst this_val,
                               int argc, JSValueConst *argv)
 {
@@ -905,7 +878,6 @@ static int module_init(JSContext *ctx, JSModuleDef *m)
     JS_SetPropertyStr(ctx, api, "taskStatus", JS_NewCFunction(ctx, js_task_status, "taskStatus", 1));
     JS_SetPropertyStr(ctx, api, "buildPages", JS_NewCFunction(ctx, js_build_pages, "buildPages", 3));
     JS_SetPropertyStr(ctx, api, "readBinary", JS_NewCFunction(ctx, js_read_binary, "readBinary", 1));
-    JS_SetPropertyStr(ctx, api, "parseEpub", JS_NewCFunction(ctx, js_parse_epub, "parseEpub", 1));
     JS_SetPropertyStr(ctx, api, "startEpubParse", JS_NewCFunction(ctx, js_start_epub_parse, "startEpubParse", 1));
     JS_SetPropertyStr(ctx, api, "pollEpubParse", JS_NewCFunction(ctx, js_poll_epub_parse, "pollEpubParse", 1));
     JS_SetModuleExport(ctx, m, "default", api);
