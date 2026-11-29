@@ -324,8 +324,9 @@ static void *shell_worker(void *opaque)
     snprintf(key,sizeof(key),"%s",args->key);snprintf(ip,sizeof(ip),"%s",args->ip);free(args);
     int master=-1;pid_t child=-1;int done=0;
     if(websocket_handshake(fd,key)!=0)goto cleanup;
-    struct timeval tv={600,0};(void)setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof(tv));
+    struct timeval auth_tv={5,0};(void)setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&auth_tv,sizeof(auth_tv));
     if(!shell_auth(fd,ip))goto cleanup;
+    struct timeval tv={600,0};(void)setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof(tv));
     if(pty_start(&master,&child)!=0){
         websocket_send(fd,1,"bash PTY startup failed",23);
         goto cleanup;
@@ -383,7 +384,7 @@ void hf_shell_serve_page(int fd)
 "function clean(s){return s.replace(/\\x1b\\[[0-9;?]*[ -/]*[@-~]/g,'').replace(/\\x1b\\][^\\x07]*(?:\\x07|\\x1b\\\\)/g,'')}"
 "connect.onclick=function(){if(ws)return;var code=token.value.trim();if(!code){state('请输入访问验证码');return}var proto=location.protocol==='https:'?'wss:':'ws:';ws=new WebSocket(proto+'//'+location.host+'/api/shell');ws.binaryType='arraybuffer';setConnected(true);ready=false;state('正在连接…');"
 "ws.onopen=function(){ws.send(code);state('正在验证…')};ws.onmessage=function(ev){var text=typeof ev.data==='string'?ev.data:new TextDecoder().decode(ev.data);if(text==='HF_AUTH_OK'){ready=true;setConnected(true);state('已连接 /bin/bash');command.focus();return}if(text==='HF_AUTH_FAIL'){state('验证码错误或已触发限制');return}log(clean(text))};"
-"ws.onerror=function(){state('连接错误')};ws.onclose=function(){ws=null;ready=false;setConnected(false);state('已断开')}};"
+"ws.onerror=function(){state('连接失败：请检查设备是否存在可执行的 /bin/bash')};ws.onclose=function(){ws=null;ready=false;setConnected(false);state('已断开')}};"
 "disconnect.onclick=function(){if(ws)ws.close()};function sendLine(){if(!ws||!ready)return;var v=command.value;command.value='';ws.send(v+'\\r')};command.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();sendLine()}});interrupt.onclick=function(){if(ws&&ready)ws.send('\\x03')};})();</script></body></html>";
     char head[160];
     int n=snprintf(head,sizeof(head),"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %lu\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",(unsigned long)(sizeof(page)-1));
@@ -392,7 +393,7 @@ void hf_shell_serve_page(int fd)
 
 int hf_shell_upgrade(int fd, const char *headers)
 {
-    char key[160]="",upgrade[64]="",connection[128]="";
+    char key[160]="",upgrade[64]="",connection[128]="",version[16]="";
     if(!origin_matches_host(headers)){
         static const char denied[]="HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
         (void)send_all(fd,denied,sizeof(denied)-1);return 0;
@@ -400,7 +401,9 @@ int hf_shell_upgrade(int fd, const char *headers)
     if(!get_header(headers,"Sec-WebSocket-Key",key,sizeof(key))||
        !get_header(headers,"Upgrade",upgrade,sizeof(upgrade))||
        !get_header(headers,"Connection",connection,sizeof(connection))||
-       strcasecmp(upgrade,"websocket")!=0||!strcasestr(connection,"upgrade")){
+       !get_header(headers,"Sec-WebSocket-Version",version,sizeof(version))||
+       strcasecmp(upgrade,"websocket")!=0||!strcasestr(connection,"upgrade")||
+       strcmp(version,"13")!=0){
         static const char bad[]="HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
         (void)send_all(fd,bad,sizeof(bad)-1);return 0;
     }
