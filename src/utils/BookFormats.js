@@ -20,37 +20,50 @@ function u16(b, p) { return b[p] | (b[p + 1] << 8) }
 function u32(b, p) { return (b[p] | (b[p + 1] << 8) | (b[p + 2] << 16) | (b[p + 3] << 24)) >>> 0 }
 
 function decodeUtf8(bytes) {
-  let out = ''
+  // QuickJS on the pen is memory-constrained. Avoid repeated string concatenation
+  // per byte (which becomes extremely expensive for multi-megabyte XHTML files).
+  const chunks = []
+  let units = []
+  const flush = () => {
+    if (units.length) {
+      chunks.push(String.fromCharCode.apply(null, units))
+      units = []
+    }
+  }
   for (let i = 0; i < bytes.length;) {
     const a = bytes[i++]
-    if (a < 0x80) { out += String.fromCharCode(a); continue }
-    let cp = 0xfffd
-    if ((a & 0xe0) === 0xc0 && i < bytes.length) cp = ((a & 31) << 6) | (bytes[i++] & 63)
+    let cp
+    if (a < 0x80) cp = a
+    else if ((a & 0xe0) === 0xc0 && i < bytes.length) cp = ((a & 31) << 6) | (bytes[i++] & 63)
     else if ((a & 0xf0) === 0xe0 && i + 1 < bytes.length) cp = ((a & 15) << 12) | ((bytes[i++] & 63) << 6) | (bytes[i++] & 63)
     else if ((a & 0xf8) === 0xf0 && i + 2 < bytes.length) {
       cp = ((a & 7) << 18) | ((bytes[i++] & 63) << 12) | ((bytes[i++] & 63) << 6) | (bytes[i++] & 63)
+    } else cp = 0xfffd
+    if (cp <= 0xffff) units.push(cp)
+    else {
+      cp -= 0x10000
+      units.push(0xd800 + (cp >> 10), 0xdc00 + (cp & 1023))
     }
-    if (cp <= 0xffff) out += String.fromCharCode(cp)
-    else { cp -= 0x10000; out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 1023)) }
+    if (units.length >= 4096) flush()
   }
-  return out
+  flush()
+  return chunks.join('')
 }
 
 function decodeUtf16LE(bytes) {
-  let out = ''
+  // Convert in bounded chunks so large UMD books do not build a string one
+  // code unit at a time. Preserve surrogate pairs as their original units.
+  const chunks = []
+  let units = []
   for (let i = 0; i + 1 < bytes.length; i += 2) {
-    const c = bytes[i] | (bytes[i + 1] << 8)
-    if (c >= 0xd800 && c <= 0xdbff && i + 3 < bytes.length) {
-      const low = bytes[i + 2] | (bytes[i + 3] << 8)
-      if (low >= 0xdc00 && low <= 0xdfff) {
-        out += String.fromCharCode(c, low)
-        i += 2
-        continue
-      }
+    units.push(bytes[i] | (bytes[i + 1] << 8))
+    if (units.length >= 4096) {
+      chunks.push(String.fromCharCode.apply(null, units))
+      units = []
     }
-    out += String.fromCharCode(c)
   }
-  return out.replace(/\u0000+$/g, '')
+  if (units.length) chunks.push(String.fromCharCode.apply(null, units))
+  return chunks.join('').replace(/\\u0000+$/g, '')
 }
 
 function concatBytes(parts) {
