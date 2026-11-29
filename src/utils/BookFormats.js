@@ -1,6 +1,6 @@
 /*
- * BookFormats: local EPUB/UMD extraction for the QuickJS runtime.
- * ZIP/DEFLATE and UMD zlib streams are decoded in JS; pagination stays native.
+ * BookFormats: native asynchronous EPUB extraction and JS UMD parsing.
+ * Pagination remains on the existing native adapter.
  */
 
 import { readBinary, readBookSource } from './BookBinary.js'
