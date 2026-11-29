@@ -20,6 +20,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/ioctl.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -273,6 +274,9 @@ static int shell_auth(int fd, const char *ip)
 static int pty_start(int *master_out, pid_t *pid_out)
 {
     int master=-1,slave=-1;char *name;pid_t pid;
+    struct rlimit fd_limit;rlim_t max_fd=1024;
+    if(getrlimit(RLIMIT_NOFILE,&fd_limit)==0&&fd_limit.rlim_cur<max_fd)max_fd=fd_limit.rlim_cur;
+    if(max_fd>4096)max_fd=4096;
     master=posix_openpt(O_RDWR|O_NOCTTY|O_NONBLOCK);
     if(master<0)return -1;
     if(grantpt(master)!=0||unlockpt(master)!=0||(name=ptsname(master))==NULL){int e=errno;close(master);errno=e;return -1;}
@@ -288,6 +292,8 @@ static int pty_start(int *master_out, pid_t *pid_out)
         (void)ioctl(slave,TIOCSCTTY,0);
         (void)dup2(slave,STDIN_FILENO);(void)dup2(slave,STDOUT_FILENO);(void)dup2(slave,STDERR_FILENO);
         if(slave>STDERR_FILENO)close(slave);
+        /* Do not leak the HTTP listener, control socket, or WebSocket fd into bash. */
+        for(int inherited=3;inherited<(int)max_fd;inherited++)close(inherited);
         char *const argv[]={(char *)"bash",(char *)"--noprofile",(char *)"--norc",(char *)"-i",NULL};
         char *const envp[]={(char *)"TERM=xterm",(char *)"PATH=/usr/bin:/bin:/usr/sbin:/sbin",(char *)"HOME=/userdisk",NULL};
         execve(SHELL_PATH,argv,envp);
