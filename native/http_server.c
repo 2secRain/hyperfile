@@ -649,7 +649,7 @@ static void hf_handle_conn(int fd)
     } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/shell") == 0) {
         if (hf_shell_upgrade(fd, headers))
             return; /* detached WebSocket worker owns fd */
-    if (strcmp(method, "GET") == 0 && strcmp(path, "/") == 0) {
+    } else if (strcmp(method, "GET") == 0 && strcmp(path, "/") == 0) {
         hf_respond(fd, 200, "OK", "text/html; charset=utf-8",
                    WEB_UPLOAD_HTML, sizeof(WEB_UPLOAD_HTML) - 1);
     } else if (strcmp(method, "GET") == 0 && strcmp(path, "/about") == 0) {
