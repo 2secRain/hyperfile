@@ -21,6 +21,7 @@
 #include "file_manager.h"
 #include "amr_info.h"
 #include "amr_update.h"
+#include "web_shell.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -63,7 +64,7 @@ static const char WEB_UPLOAD_HTML[] =
 ".folder{color:#ffb6ce}.meta{font-size:12px;color:#888;text-align:right}.actions{display:flex;justify-content:flex-end;gap:6px}.actions button{padding:7px 9px;font-size:12px}"
 "input[type=file]{display:none}.empty{padding:32px;text-align:center;color:#888}.status{min-height:24px;color:#aaa;font-size:13px;margin:12px 2px}"
 "@media(max-width:620px){main{padding:0 10px}.entry{grid-template-columns:minmax(0,1fr) 64px}.meta{display:none}.actions{grid-column:1/-1;justify-content:flex-start}}"
-"</style></head><body><header><h1>HyperFile</h1><nav><a href=\"/\">文件管理</a><a href=\"/about\">关于</a></nav></header>"
+"</style></head><body><header><h1>HyperFile</h1><nav><a href=\"/\">文件管理</a><a href=\"/terminal\">Shell</a><a href=\"/about\">关于</a></nav></header>"
 "<main><div class=\"crumb\" id=\"crumb\">/</div><div class=\"toolbar\">"
 "<label class=\"pick\">上传文件<input id=\"upload\" type=\"file\" multiple></label>"
 "<button class=\"primary\" id=\"newdir\">新建文件夹</button><button id=\"paste\">粘贴</button>"
@@ -643,7 +644,12 @@ static void hf_handle_conn(int fd)
     if (hf_get_header(headers, "Content-Length", cl_buf, sizeof(cl_buf)))
         content_len = strtol(cl_buf, NULL, 10);
 
-    if (strcmp(method, "GET") == 0 && strcmp(path, "/") == 0) {
+    if (strcmp(method, "GET") == 0 && strcmp(path, "/terminal") == 0) {
+        hf_shell_serve_page(fd);
+    } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/shell") == 0) {
+        if (hf_shell_upgrade(fd, headers))
+            return; /* detached WebSocket worker owns fd */
+    } else if (strcmp(method, "GET") == 0 && strcmp(path, "/") == 0) {
         hf_respond(fd, 200, "OK", "text/html; charset=utf-8",
                    WEB_UPLOAD_HTML, sizeof(WEB_UPLOAD_HTML) - 1);
     } else if (strcmp(method, "GET") == 0 && strcmp(path, "/about") == 0) {
