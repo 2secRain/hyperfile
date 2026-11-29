@@ -453,6 +453,14 @@ export async function parseBookFile(path) {
     const text = typeof value === 'string' ? value : decodeUtf8(bytesOf(value))
     return { text, title: '', format: 'TXT', chapters: [] }
   }
+  if (ext === 'epub') {
+    const module = await import('hyperfile_local_ops').then(m => m.default || m)
+    if (!module || typeof module.parseEpub !== 'function') {
+      throw new Error('当前 HyperFile 原生模块不支持 EPUB 解析，请更新应用包')
+    }
+    const parsed = module.parseEpub(path)
+    return { text: parsed.text || '', title: parsed.title || '', format: 'EPUB', chapters: [] }
+  }
   const bytes = bytesOf(await readBinary(path))
-  return ext === 'epub' ? parseEpub(bytes) : parseUmd(bytes)
+  return parseUmd(bytes)
 }
