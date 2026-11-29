@@ -261,10 +261,10 @@ static int shell_auth(int fd, const char *ip)
     char expected[64]="";
     if(!auth_allowed(ip,0))return 0;
     int valid=read_access_code(expected,sizeof(expected))==0 &&
-              strlen((char *)payload)==strlen(expected);
+              (size_t)n==strlen(expected);
     if(valid){
         unsigned char diff=0;
-        for(size_t i=0;i<strlen(expected);i++)diff|=(unsigned char)(((char *)payload)[i]^expected[i]);
+        for(size_t i=0;i<strlen(expected);i++)diff|=(unsigned char)(payload[i]^(unsigned char)expected[i]);
         valid=diff==0;
     }
     if(!valid){auth_allowed(ip,1);websocket_send(fd,1,"HF_AUTH_FAIL",12);return 0;}
@@ -412,7 +412,7 @@ int hf_shell_upgrade(int fd, const char *headers)
     pthread_mutex_lock(&g_shell_lock);
     if(g_shell_sessions>=SHELL_SESSION_LIMIT){
         pthread_mutex_unlock(&g_shell_lock);
-        static const char busy[]="HTTP/1.1 503 Service Unavailable\r\nContent-Length: 19\r\nConnection: close\r\n\r\nShell session busy";
+        static const char busy[]="HTTP/1.1 503 Service Unavailable\r\nContent-Length: 18\r\nConnection: close\r\n\r\nShell session busy";
         (void)send_all(fd,busy,sizeof(busy)-1);return 0;
     }
     g_shell_sessions++;
