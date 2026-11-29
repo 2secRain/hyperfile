@@ -455,10 +455,19 @@ export async function parseBookFile(path) {
   }
   if (ext === 'epub') {
     const module = await import('hyperfile_local_ops').then(m => m.default || m)
-    if (!module || typeof module.parseEpub !== 'function') {
-      throw new Error('当前 HyperFile 原生模块不支持 EPUB 解析，请更新应用包')
+    if (!module || typeof module.startEpubParse !== 'function' || typeof module.pollEpubParse !== 'function') {
+      throw new Error('当前 HyperFile 原生模块不支持异步 EPUB 解析，请更新应用包')
     }
-    const parsed = module.parseEpub(path)
+    const taskId = module.startEpubParse(path)
+    let parsed
+    while (true) {
+      await new Promise(resolve => setTimeout(resolve, 40))
+      const status = module.pollEpubParse(taskId)
+      if (!status.done) continue
+      if (status.error) throw new Error(status.error)
+      parsed = status
+      break
+    }
     return { text: parsed.text || '', title: parsed.title || '', format: 'EPUB', chapters: [] }
   }
   const bytes = bytesOf(await readBinary(path))
