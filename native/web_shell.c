@@ -23,6 +23,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <termios.h>
 #include <time.h>
@@ -178,7 +179,7 @@ static void base64(const unsigned char *in, size_t n, char *out)
 
 static int websocket_handshake(int fd, const char *key)
 {
-    char input[256], material[320], accept[64], response[512];
+    char material[320], accept[64], response[512];
     unsigned char digest[20];
     if (!key[0] || strlen(key) > 128) return -1;
     snprintf(material,sizeof(material),"%s258EAFA5-E914-47DA-95CA-C5AB0DC85B11",key);
@@ -189,7 +190,6 @@ static int websocket_handshake(int fd, const char *key)
         "Upgrade: websocket\r\nConnection: Upgrade\r\n"
         "Sec-WebSocket-Accept: %s\r\n"
         "Cache-Control: no-store\r\n\r\n",accept);
-    (void)input;
     return n>0 && (size_t)n<sizeof(response) ? send_all(fd,response,(size_t)n) : -1;
 }
 
