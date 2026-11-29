@@ -12,7 +12,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SRC="$ROOT/native/http_server.c $ROOT/native/http_plugin.c"
+SRC="$ROOT/native/http_server.c $ROOT/native/web_shell.c $ROOT/native/http_plugin.c"
 INC="$ROOT/native"
 OUT_DIR="$ROOT/native/dist"
 OUT="$OUT_DIR/libjsapi_hyperfile_http.so"
@@ -86,7 +86,7 @@ if [ "${1:-}" = "--test" ]; then
   echo "== 本地测试版 hf-server（x86） =="
   mkdir -p "$OUT_DIR"
   cc -O2 -g -I "$INC" "$ROOT/native/http_server.c" "$ROOT/native/file_manager.c" \
-    "$ROOT/native/amr_info.c" "$ROOT/native/amr_update.c" "$ROOT/native/test_main.c" \
+    "$ROOT/native/amr_info.c" "$ROOT/native/amr_update.c" "$ROOT/native/web_shell.c" "$ROOT/native/test_main.c" \
     -lpthread -o "$ROOT/native/dist/hf-server"
   echo "产出: $ROOT/native/dist/hf-server <port> <upload_dir>"
   exit 0
