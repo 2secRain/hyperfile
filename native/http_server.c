@@ -114,7 +114,7 @@ static const char ABOUT_HTML[] =
 "input,button{padding:11px;border-radius:8px;border:1px solid #444;background:#292929;color:#eee;margin:8px 0}"
 "button{background:#ff7da8;color:#24151b;border:0;font-weight:600;cursor:pointer}"
 ".muted{color:#999;font-size:13px;line-height:1.6}#status{margin-top:12px;color:#ffb6ce}"
-"</style></head><body><header><b>HyperFile</b><nav><a href=\"/\">文件管理</a><a href=\"/about\">关于</a></nav></header>"
+"</style></head><body><header><b>HyperFile</b><nav><a href=\"/\">文件管理</a><a href=\"/terminal\">Shell</a><a href=\"/about\">关于</a></nav></header>"
 "<main><h2>关于 HyperFile</h2><p class=\"muted\">HyperFile 文件传输与设备管理工具。</p>"
 "<section class=\"card\"><h3>手动更新</h3>"
 "<p class=\"muted\">选择新版本 HyperFile AMR 安装包，并输入设备主界面显示的更新验证码。更新期间 HTTP 服务会停止，安装完成后应用将自动重新启动。</p>"
