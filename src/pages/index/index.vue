@@ -55,7 +55,7 @@
             <div class="share-qr-panel">
               <FlQrcode v-if="running && qrUrl" :text="qrUrl" :size="104" />
               <text class="share-address" v-if="running">{{ qrUrl }}</text>
-              <text class="share-muted" v-if="running && updateToken">更新验证码：{{ updateToken }}</text>
+              
               <text class="share-muted" v-if="!running">服务尚未启动</text>
             </div>
             <div :class="running ? 'primary-action action-stop' : 'primary-action'" @click="Toggle">
@@ -85,6 +85,8 @@
         <div class="share-info-card">
           <scroller class="card-scroll" scroll-y="true" show-scrollbar="false">
             <text class="section-heading">连接信息</text>
+            <text class="share-info-label">访问验证码</text>
+            <text class="share-info-value">{{ running ? (updateToken || '读取中…') : '—' }}</text>
             <text class="share-info-label">服务状态</text>
             <text class="share-info-value">{{ running ? '运行中' : '已停止' }}</text>
             <text class="share-info-label">监听端口</text>
