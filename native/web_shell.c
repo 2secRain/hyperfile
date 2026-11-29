@@ -40,8 +40,6 @@
 #define AUTH_FAILURE_LIMIT 5
 #define AUTH_WINDOW_SECONDS 60
 
-extern char **environ;
-
 static pthread_mutex_t g_shell_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_shell_sessions;
 
@@ -318,11 +316,10 @@ static void *shell_worker(void *opaque)
 {
     ShellArgs *args=(ShellArgs *)opaque;int fd=args->fd;char key[160],ip[INET_ADDRSTRLEN];
     snprintf(key,sizeof(key),"%s",args->key);snprintf(ip,sizeof(ip),"%s",args->ip);free(args);
-    int master=-1;pid_t child=-1;int authed=0,done=0;
+    int master=-1;pid_t child=-1;int done=0;
     if(websocket_handshake(fd,key)!=0)goto cleanup;
     struct timeval tv={600,0};(void)setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof(tv));
     if(!shell_auth(fd,ip))goto cleanup;
-    authed=1;
     if(pty_start(&master,&child)!=0){
         websocket_send(fd,1,"bash PTY startup failed",23);
         goto cleanup;
@@ -362,7 +359,6 @@ static void *shell_worker(void *opaque)
 cleanup:
     if(master>=0)close(master);
     if(child>0)stop_shell(child);
-    (void)authed;
     close(fd);
     pthread_mutex_lock(&g_shell_lock);if(g_shell_sessions>0)g_shell_sessions--;pthread_mutex_unlock(&g_shell_lock);
     return NULL;
