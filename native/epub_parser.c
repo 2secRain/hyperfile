@@ -148,8 +148,8 @@ char *hf_epub_parse_file(const char *path,char **title_out,char **error_out){
         ManifestItem *it=NULL;for(size_t i=0;i<itemn;i++)if(!strcmp(items[i].id,id)){it=&items[i];break;}free(id);if(!it||!it->path||!it->media||(!strstr(it->media,"xhtml")&&!strstr(it->media,"html")))continue;
         ZipEntry *ze=find_entry(entries,ec,it->path);if(!ze)continue;if(zip_read(b,n,ze,&raw,&rawlen,error_out))goto fail;
         char *html=(char*)malloc(rawlen+1);if(!html){free(raw);set_error(error_out,"out of memory");goto fail;}memcpy(html,raw,rawlen);html[rawlen]=0;free(raw);
-        Buffer chapterbuf={0};html_to_text(html,&chapterbuf);free(html);if(!chapterbuf.p||chapterbuf.n){while(chapterbuf.n&&chapterbuf.p[chapterbuf.n-1]=='\n')chapterbuf.p[--chapterbuf.n]=0;if(chapterbuf.n){char head[64];snprintf(head,sizeof(head),"%sChapter %d\n",text.n?"\n\n":"",++chapter);append(&text,head,strlen(head));append(&text,chapterbuf.p,chapterbuf.n);}}
-        free(chapterbuf.p);if(text.n>EPUB_MAX_TEXT){set_error(error_out,"EPUB text exceeds 8 MiB");goto fail;}
+        char *ctitle=extract_html_title(html);Buffer chapterbuf={0};html_to_text(html,&chapterbuf);free(html);if(!chapterbuf.p||chapterbuf.n){while(chapterbuf.n&&chapterbuf.p[chapterbuf.n-1]=='\n')chapterbuf.p[--chapterbuf.n]=0;if(chapterbuf.n){char head[512];snprintf(head,sizeof(head),"%sChapter %d: %.400s\n",text.n?"\n\n":"",++chapter,ctitle?ctitle:"");append(&text,head,strlen(head));append(&text,chapterbuf.p,chapterbuf.n);}}
+        free(ctitle);free(chapterbuf.p);if(text.n>EPUB_MAX_TEXT){set_error(error_out,"EPUB text exceeds 8 MiB");goto fail;}
     }
     free(xml);if(!text.n){set_error(error_out,"EPUB contains no readable spine text");goto fail;}
     if(title_out)*title_out=title;else free(title);title=NULL;
