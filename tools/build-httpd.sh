@@ -82,7 +82,7 @@ echo "== Build native local operations JSAPI =="
 "${CC[@]}" -shared -fPIC -O2 -g0 -fvisibility=hidden \
   -I "$INC" -I "$INC/third_party" "$ROOT/native/local_ops_plugin.c" "$ROOT/native/epub_parser.c" "$ROOT/native/third_party/miniz.c" "$ROOT/native/amr_info.c" \
   "$ROOT/native/amr_update.c" \
-  -o "$OUT/libjsapi_hyperfile_local_ops.so"
+  -pthread -o "$OUT/libjsapi_hyperfile_local_ops.so"
 if [ "$TARGET" = "arm64" ]; then
   cp "$OUT/libjsapi_hyperfile_local_ops.so" "$LIBS/arm64/libjsapi_hyperfile_local_ops.so"
   cp "$OUT/libjsapi_hyperfile_local_ops.so" "$LIBS/arm64-orange/libjsapi_hyperfile_local_ops.so"
