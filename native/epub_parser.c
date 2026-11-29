@@ -104,8 +104,9 @@ static int html_to_text(const char *html,Buffer *out){
     while(*p){
         if(*p=='<'){
             const char *e=strchr(p,'>');if(!e)break;
-            char tag[64];size_t k=0;
-            while(p[1+k]&&p[1+k]!='>'&&p[1+k]!='/'&&p[1+k]!=' '&&p[1+k]!='\t'&&k<sizeof(tag)-1){tag[k]=(char)p[1+k];k++;}tag[k]=0;
+            char tag[64];size_t k=0;const char *q=p+1;
+            if(*q=='/'){tag[k++]='/';q++;}
+            while(*q&&*q!='>'&&*q!='/'&&*q!=' '&&*q!='\t'&&k<sizeof(tag)-1){tag[k++]=*q++;}tag[k]=0;
             if(!strcmp(tag,"head"))head=1;
             if(!strcmp(tag,"/head"))head=0;
             if(!strcmp(tag,"script")||!strcmp(tag,"style"))skip=1;
