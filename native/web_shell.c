@@ -245,9 +245,9 @@ static int auth_allowed(const char *ip, int failed)
     if(strcmp(slot->ip,ip)!=0 || now-slot->since>=AUTH_WINDOW_SECONDS){
         snprintf(slot->ip,sizeof(slot->ip),"%s",ip);slot->since=now;slot->failures=0;
     }
+    if(failed==1 && slot->failures<AUTH_FAILURE_LIMIT)slot->failures++;
+    else if(failed==2)slot->failures=0;
     if(slot->failures>=AUTH_FAILURE_LIMIT)allowed=0;
-    else if(failed)slot->failures++;
-    else slot->failures=0;
     pthread_mutex_unlock(&g_shell_lock);
     return allowed;
 }
@@ -268,6 +268,7 @@ static int shell_auth(int fd, const char *ip)
         valid=diff==0;
     }
     if(!valid){auth_allowed(ip,1);websocket_send(fd,1,"HF_AUTH_FAIL",12);return 0;}
+    auth_allowed(ip,2);
     return websocket_send(fd,1,"HF_AUTH_OK",10)==0;
 }
 
@@ -309,15 +310,6 @@ static void stop_shell(pid_t pid)
     }
     (void)kill(-pid,SIGKILL);
     while(waitpid(pid,&status,0)<0&&errno==EINTR){}
-}
-
-static void *shell_session(void *opaque)
-{
-    int fd=*(int *)opaque;free(opaque);
-    char headers_key[160]="";
-    /* The key and request headers are copied into the session by the caller. */
-    (void)headers_key;
-    return NULL;
 }
 
 typedef struct { int fd; char key[160]; char ip[INET_ADDRSTRLEN]; } ShellArgs;
