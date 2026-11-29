@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-#include <zlib.h>
+#include "miniz.h"
 
 #define EPUB_MAX_ARCHIVE (64u * 1024u * 1024u)
 #define EPUB_MAX_ENTRY  (32u * 1024u * 1024u)
@@ -64,9 +64,9 @@ static int zip_read(const unsigned char *b,size_t n,ZipEntry *z,unsigned char **
     if(p+z->csize>n){set_error(err,"ZIP entry data out of range");return -1;}
     unsigned char *o=(unsigned char*)malloc(z->usize?z->usize:1);if(!o){set_error(err,"out of memory");return -1;}
     if(z->method==0){if(z->csize!=z->usize){free(o);set_error(err,"stored ZIP size mismatch");return -1;}memcpy(o,b+p,z->usize);}
-    else if(z->method==8){z_stream s;memset(&s,0,sizeof(s));s.next_in=(Bytef*)(b+p);s.avail_in=z->csize;s.next_out=o;s.avail_out=z->usize;
-        if(inflateInit2(&s,-MAX_WBITS)!=Z_OK){free(o);set_error(err,"zlib init failed");return -1;}
-        int rc=inflate(&s,Z_FINISH);inflateEnd(&s);if(rc!=Z_STREAM_END||s.total_out!=z->usize){free(o);set_error(err,"ZIP deflate failed");return -1;}}
+    else if(z->method==8){z_stream s;memset(&s,0,sizeof(s));s.next_in=(const unsigned char*)(b+p);s.avail_in=z->csize;s.next_out=o;s.avail_out=z->usize;
+        if(mz_inflateInit2(&s,-MZ_DEFAULT_WINDOW_BITS)!=MZ_OK){free(o);set_error(err,"inflate init failed");return -1;}
+        int rc=mz_inflate(&s,MZ_FINISH);mz_inflateEnd(&s);if(rc!=MZ_STREAM_END||s.total_out!=z->usize){free(o);set_error(err,"ZIP deflate failed");return -1;}}
     else {free(o);set_error(err,"unsupported ZIP compression method");return -1;}
     *out=o;*olen=z->usize;return 0;
 }
