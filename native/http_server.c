@@ -44,6 +44,12 @@
 #include <sys/wait.h>
 
 
+static const char AUTH_HTML[] =
+"<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>HyperFile 登录</title>"
+"<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#f7f5fb;color:#1c1b1f;font:16px system-ui;display:grid;place-items:center;padding:20px}.card{width:min(420px,100%);background:#fffbff;border:1px solid #e7e0ec;border-radius:28px;padding:30px}h1{font-size:24px;margin:0 0 8px;color:#6750a4}.muted{color:#625f67;font-size:14px;line-height:1.5}input,button{width:100%;padding:15px;border-radius:14px;font:inherit;margin-top:16px}input{border:1px solid #79747e;background:#fff}button{border:0;background:#6750a4;color:#fff;font-weight:600;cursor:pointer}#msg{color:#b3261e;font-size:14px;margin-top:12px}</style>"
+"<body><main class=\"card\"><h1>HyperFile</h1><p class=\"muted\">输入词典笔连接信息中显示的访问验证码。</p><form id=\"login\"><input id=\"code\" type=\"password\" inputmode=\"numeric\" autocomplete=\"current-password\" maxlength=\"16\" placeholder=\"访问验证码\" required><button>登录</button></form><div id=\"msg\"></div></main>"
+"<script>document.getElementById('login').onsubmit=function(e){e.preventDefault();var code=document.getElementById('code').value,msg=document.getElementById('msg');msg.textContent='验证中…';fetch('/api/auth/login',{method:'POST',headers:{'X-HyperFile-Code':code}}).then(function(r){return r.json().then(function(j){if(!r.ok)throw Error(j.error||'登录失败');return j})}).then(function(){location.replace('/')}).catch(function(x){msg.textContent=x.message;document.getElementById('code').value=''})};</script></body></html>";
+
 /* ---------------- 内置上传网页（单文件，无外部依赖） ---------------- */
 
 static const char WEB_UPLOAD_HTML[] =
@@ -149,6 +155,12 @@ static volatile int g_stop = 0;
 static pthread_t g_thread;
 static int g_thread_started = 0;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+static char g_auth_session[65];
+static time_t g_auth_expiry;
+typedef struct { char ip[64]; int failures; time_t window_start; time_t locked_until; } hf_auth_attempt_t;
+static hf_auth_attempt_t g_auth_attempts[16];
+static unsigned g_auth_attempt_cursor;
+
 
 /* ---------------- 工具 ---------------- */
 
@@ -414,24 +426,6 @@ static int hf_launch_amr_install(const char *filepath)
 #define UPDATE_PART "/tmp/hyperfile-update.amr.part"
 #define UPDATE_TOKEN_FILE "/tmp/hyperfile-update.token"
 
-static int hf_update_token_valid(const char *headers)
-{
-    char supplied[64] = "", expected[64] = "";
-    FILE *fp;
-    if (!hf_get_header(headers, "X-HyperFile-Token", supplied, sizeof(supplied))) return 0;
-    fp = fopen(UPDATE_TOKEN_FILE, "r");
-    if (!fp) return 0;
-    if (!fgets(expected, sizeof(expected), fp)) expected[0] = 0;
-    fclose(fp);
-    supplied[strcspn(supplied, "\r\n")] = 0;
-    expected[strcspn(expected, "\r\n")] = 0;
-    if (!expected[0] || strlen(supplied) != strlen(expected)) return 0;
-    unsigned char diff = 0;
-    for (size_t i = 0; i < strlen(expected); ++i)
-        diff |= (unsigned char)(supplied[i] ^ expected[i]);
-    return diff == 0;
-}
-
 static int hf_write_all(int fd, const char *data, size_t length)
 {
     size_t offset = 0;
@@ -453,10 +447,6 @@ static void hf_handle_update(int fd, const char *headers, const char *body_prefi
     int failed = 0;
     if (access("/tmp/hyperfile-update.lock", F_OK) == 0) {
         hf_respond_json(fd, 409, "{\"ok\":false,\"error\":\"an update is already running\"}");
-        return;
-    }
-    if (!hf_update_token_valid(headers)) {
-        hf_respond_json(fd, 403, "{\"ok\":false,\"error\":\"invalid update code\"}");
         return;
     }
     if (!hf_get_header(headers, "X-File-Name", filename, sizeof(filename)) ||
@@ -508,6 +498,11 @@ static void hf_handle_update(int fd, const char *headers, const char *body_prefi
         hf_respond_json(fd, 400, msg);
         return;
     }
+    if (!hf_amr_manifest_appid_matches(manifest, manifest_length, HF_HYPERFILE_APP_ID)) {
+        free(manifest); unlink(UPDATE_PACKAGE);
+        hf_respond_json(fd, 400, "{\"ok\":false,\"error\":\"AMR App ID does not match HyperFile\"}");
+        return;
+    }
     hf_respond_manifest(fd, manifest, manifest_length);
     free(manifest);
 }
@@ -516,10 +511,6 @@ static void hf_handle_update_confirm(int fd, const char *headers)
 {
     if (access("/tmp/hyperfile-update.lock", F_OK) == 0) {
         hf_respond_json(fd, 409, "{\"ok\":false,\"error\":\"an update is already running\"}");
-        return;
-    }
-    if (!hf_update_token_valid(headers)) {
-        hf_respond_json(fd, 403, "{\"ok\":false,\"error\":\"invalid update code\"}");
         return;
     }
     if (hf_amr_start_staged_update() != 0) {
@@ -534,10 +525,6 @@ static void hf_handle_update_confirm(int fd, const char *headers)
 
 static void hf_handle_update_cancel(int fd, const char *headers)
 {
-    if (!hf_update_token_valid(headers)) {
-        hf_respond_json(fd, 403, "{\"ok\":false,\"error\":\"invalid update code\"}");
-        return;
-    }
     if (access("/tmp/hyperfile-update.lock", F_OK) == 0) {
         hf_respond_json(fd, 409, "{\"ok\":false,\"error\":\"an update is already running\"}");
         return;
@@ -548,6 +535,34 @@ static void hf_handle_update_cancel(int fd, const char *headers)
         return;
     }
     hf_respond_json(fd, 200, "{\"ok\":true,\"cancelled\":true}");
+}
+
+
+static hf_auth_attempt_t *hf_auth_attempt_for(const char *ip)
+{
+    for(size_t i=0;i<16;i++)if(g_auth_attempts[i].ip[0]&&strcmp(g_auth_attempts[i].ip,ip)==0)return &g_auth_attempts[i];
+    hf_auth_attempt_t *a=&g_auth_attempts[g_auth_attempt_cursor++%16];memset(a,0,sizeof(*a));snprintf(a->ip,sizeof(a->ip),"%s",ip);return a;
+}
+static int hf_auth_cookie_valid(const char *headers)
+{
+    char cookie[512]="",value[80]="";if(!hf_get_header(headers,"Cookie",cookie,sizeof(cookie)))return 0;
+    char *p=strstr(cookie,"HFSESSION=");if(!p)return 0;p+=10;size_t n=0;while(p[n]&&p[n]!=';'&&n<sizeof(value)-1)n++;memcpy(value,p,n);value[n]=0;
+    if(!g_auth_session[0]||time(NULL)>g_auth_expiry||strlen(value)!=64)return 0;
+    unsigned char diff=0;for(size_t i=0;i<64;i++)diff|=(unsigned char)(value[i]^g_auth_session[i]);return diff==0;
+}
+static void hf_auth_login(int fd,const char *headers,const char *ip)
+{
+    time_t now=time(NULL);hf_auth_attempt_t *a=hf_auth_attempt_for(ip);
+    if(a->locked_until>now){hf_respond_json(fd,429,"{\"ok\":false,\"error\":\"登录失败过多，暂时锁定\"}");return;}
+    char supplied[64]="";hf_get_header(headers,"X-HyperFile-Code",supplied,sizeof(supplied));supplied[strcspn(supplied,"\r\n")]=0;
+    FILE *fp=fopen(UPDATE_TOKEN_FILE,"r");char expected[64]="";if(fp){fgets(expected,sizeof(expected),fp);fclose(fp);}expected[strcspn(expected,"\r\n")]=0;
+    size_t n=strlen(expected),m=strlen(supplied);unsigned char diff=(unsigned char)(n^m);for(size_t i=0;i<n;i++)diff|=(unsigned char)(expected[i]^(i<m?supplied[i]:0));
+    if(!expected[0]||diff){if(!a->window_start||now-a->window_start>60){a->window_start=now;a->failures=0;}if(++a->failures>=5){a->locked_until=now+60;a->failures=0;}
+      hf_respond_json(fd,a->locked_until>now?429:401,a->locked_until>now?"{\"ok\":false,\"error\":\"已锁定 60 秒\"}":"{\"ok\":false,\"error\":\"访问验证码错误\"}");return;}
+    a->failures=0;a->window_start=0;a->locked_until=0;
+    unsigned char random[32];int rnd=open("/dev/urandom",O_RDONLY);if(rnd>=0){(void)read(rnd,random,sizeof(random));close(rnd);}else memset(random,(unsigned char)(now^getpid()),sizeof(random));
+    static const char hex[]="0123456789abcdef";for(size_t i=0;i<32;i++){g_auth_session[i*2]=hex[random[i]>>4];g_auth_session[i*2+1]=hex[random[i]&15];}g_auth_session[64]=0;g_auth_expiry=now+28800;
+    const char body[]="{\"ok\":true}";char response[512];int len=snprintf(response,sizeof(response),"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %zu\r\nSet-Cookie: HFSESSION=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n%s",strlen(body),g_auth_session,body);hf_send_all(fd,response,(size_t)len);
 }
 
 /* ---------------- 连接处理 ---------------- */
@@ -625,7 +640,7 @@ static void hf_handle_upload(int fd, const char* path, const char* headers,
     hf_respond_json(fd, 200, json);
 }
 
-static void hf_handle_conn(int fd)
+static void hf_handle_conn(int fd, const char *client_ip)
 {
     char headers[16384];
     size_t total_read = 0;
@@ -639,6 +654,8 @@ static void hf_handle_conn(int fd)
     char method[16] = "", path[1024] = "";
     sscanf(headers, "%15s %1023s", method, path);
 
+    if(strcmp(method,"POST")==0&&strcmp(path,"/api/auth/login")==0){hf_auth_login(fd,headers,client_ip);close(fd);return;}
+    if(!hf_auth_cookie_valid(headers)){if(strcmp(method,"GET")==0&&strcmp(path,"/")==0)hf_respond(fd,200,"OK","text/html; charset=utf-8",AUTH_HTML,sizeof(AUTH_HTML)-1);else hf_respond_json(fd,401,"{\"ok\":false,\"error\":\"需要登录\"}");close(fd);return;}
     /* body 可能已经随头部一起读进来了，记下前缀 */
     const char* body_prefix = headers + hlen;
     /* Use the byte count returned by recv; strlen is invalid for binary bodies. */
@@ -803,9 +820,20 @@ static void* hf_server_thread(void* arg)
         int nodelay = 1;
         setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
 
-        hf_handle_conn(fd); /* 内部会 close(fd) */
+        struct sockaddr_in peer;socklen_t peer_len=sizeof(peer);char client_ip[64]="unknown";if(getpeername(fd,(struct sockaddr*)&peer,&peer_len)==0)inet_ntop(AF_INET,&peer.sin_addr,client_ip,sizeof(client_ip));hf_handle_conn(fd,client_ip); /* 内部会 close(fd) */
     }
     return NULL;
+}
+
+static void hf_ensure_access_code(void)
+{
+    char code[32]="";FILE *fp=fopen(UPDATE_TOKEN_FILE,"r");
+    if(fp){if(fgets(code,sizeof(code),fp))code[strcspn(code,"\r\n")]=0;fclose(fp);}
+    if(code[0]&&strlen(code)>=4)return;
+    unsigned char r[4]={0};int fd=open("/dev/urandom",O_RDONLY);if(fd>=0){(void)read(fd,r,sizeof(r));close(fd);}
+    unsigned value=((unsigned)r[0]<<24)|((unsigned)r[1]<<16)|((unsigned)r[2]<<8)|r[3];
+    snprintf(code,sizeof(code),"%06u",value%1000000u);
+    fp=fopen(UPDATE_TOKEN_FILE,"w");if(fp){fprintf(fp,"%s\n",code);fclose(fp);chmod(UPDATE_TOKEN_FILE,0600);}
 }
 
 int hf_server_start(int port, const char* upload_dir)
@@ -817,6 +845,7 @@ int hf_server_start(int port, const char* upload_dir)
     }
 
     snprintf(g_status.dir, sizeof(g_status.dir), "%s", upload_dir);
+    hf_ensure_access_code();
     g_status.port = port;
     g_status.received = 0;
     g_status.last_file[0] = '\0';
