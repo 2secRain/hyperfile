@@ -388,6 +388,7 @@ import { addBook } from '../../utils/Bookshelf.js'
 import BuildInfo from '../../utils/BuildInfo.js'
 const HYPERFILE_APP_ID = '8026111800000002'
 const UPLOAD_DIR = '/userdisk/Favorite/HyperFile'
+const HTTP_ROOT = '/userdisk'
 const DATA_DIR = '/userdisk/HyperFile_Data'
 const LAST_PATH_FILE = DATA_DIR + '/last-directory.json'
 const PORT = 8080
@@ -458,7 +459,7 @@ export default {
   data() {
     return {
       page: 'local',
-      currentPath: '/',
+      currentPath: '/userdisk/Favorite/HyperFile',
       lastPathRestored: false,
       initialLoadPromise: null,
       entries: [],
@@ -838,7 +839,7 @@ export default {
         this.ip = st.ip || ''
         this.received = st.received || 0
         this.qrUrl = st.running && st.ip ? 'http://' + st.ip + ':' + st.port + '/' : ''
-        this.updateToken = st.running ? await http.updateToken() : ''
+        this.updateToken = st.running ? (st.accessCode || '') : ''
       } catch (e) {
         this.showToast('共享服务状态获取失败')
       }
@@ -909,7 +910,7 @@ export default {
     async StartHttpd() {
       try {
         const http = await getHttp()
-        let status = await http.start(PORT, UPLOAD_DIR)
+        let status = await http.start(PORT, HTTP_ROOT)
         if (!status.running && status.starting) {
           this.showToast('正在启动共享服务…')
           status = await this.waitForServer()
@@ -918,7 +919,7 @@ export default {
         this.ip = status.ip || ''
         this.received = status.received || 0
         this.qrUrl = status.ip ? 'http://' + status.ip + ':' + status.port + '/' : ''
-        this.updateToken = this.running ? await http.updateToken() : ''
+        this.updateToken = this.running ? (status.accessCode || '') : ''
         this.showToast(this.running ? '共享服务已启动' : '启动失败')
       } catch (e) {
         this.showToast('启动失败：' + (e && e.message ? e.message : e))
