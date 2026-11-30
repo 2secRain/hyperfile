@@ -840,7 +840,7 @@ export default {
         this.ip = st.ip || ''
         this.received = st.received || 0
         this.qrUrl = st.running && st.ip ? 'http://' + st.ip + ':' + st.port + '/' : ''
-        this.updateToken = st.running ? (st.accessCode || '') : ''
+        this.updateToken = st.running ? String(await http.updateToken() || '').trim() : ''
       } catch (e) {
         this.showToast('共享服务状态获取失败')
       }
@@ -920,7 +920,7 @@ export default {
         this.ip = status.ip || ''
         this.received = status.received || 0
         this.qrUrl = status.ip ? 'http://' + status.ip + ':' + status.port + '/' : ''
-        this.updateToken = this.running ? (status.accessCode || '') : ''
+        this.updateToken = this.running ? String(await http.updateToken() || '').trim() : ''
         this.showToast(this.running ? '共享服务已启动' : '启动失败')
       } catch (e) {
         this.showToast('启动失败：' + (e && e.message ? e.message : e))
