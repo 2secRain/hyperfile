@@ -128,22 +128,22 @@ static const char ABOUT_HTML[] =
 "</style></head><body><header><b>HyperFile</b><nav><a href=\"/\">文件管理</a><a href=\"/about\">关于</a></nav></header>"
 "<main><h2>关于 HyperFile</h2><p class=\"muted\">HyperFile 文件传输与设备管理工具。</p>"
 "<section class=\"card\"><h3>手动更新</h3>"
-"<p class=\"muted\">选择新版本 HyperFile AMR 安装包，并输入设备主界面显示的更新验证码。更新期间 HTTP 服务会停止，安装完成后应用将自动重新启动。</p>"
+"<p class=\"muted\">选择 HyperFile AMR 更新包。服务端校验文件大小、AMR 格式及 HyperFile App ID；更新期间服务会停止，完成后应用自动重新启动。</p>"
 "<input id=\"pkg\" type=\"file\" accept=\".amr\"><br>"
-"<input id=\"token\" type=\"password\" inputmode=\"numeric\" maxlength=\"12\" placeholder=\"设备上显示的更新验证码\"><br>"
+
 "<button id=\"update\">手动更新</button><div id=\"status\"></div></section>"
 "<script>var btn=document.getElementById('update'),statusEl=document.getElementById('status');"
 "function request(url,method,headers,body){return fetch(url,{method:method,headers:headers,body:body}).then(function(r){return r.json().then(function(j){if(!r.ok||!j.ok)throw Error(j.error||('HTTP '+r.status));return j})})}"
-"function cancelUpdate(token){return request('/api/update/preview','DELETE',{'X-HyperFile-Token':token})}"
+"function cancelUpdate(){return request('/api/update/preview','DELETE',{},null)}"
 "function showUpdating(){document.body.innerHTML='<main style=\"font:16px sans-serif;text-align:center;padding:40px\"><h2>HyperFile 正在更新</h2><p>更新程序已启动。请勿关闭设备或中断电源，完成后 HyperFile 将自动重新启动。</p><p>如长时间未恢复，请查看 /tmp/hyperfile-update.log。</p></main>'}"
-"btn.onclick=function(){var f=document.getElementById('pkg').files[0],token=document.getElementById('token').value;"
-"if(!f){statusEl.textContent='请先选择 AMR 文件';return}if(!token){statusEl.textContent='请输入设备上显示的更新验证码';return}"
-"btn.disabled=true;statusEl.textContent='正在上传并读取应用信息…';var headers={'X-File-Name':f.name,'X-HyperFile-Token':token};"
+"btn.onclick=function(){var f=document.getElementById('pkg').files[0];"
+"if(!f){statusEl.textContent='请先选择 AMR 文件';return}"
+"btn.disabled=true;statusEl.textContent='正在上传并读取应用信息…';var headers={'X-File-Name':f.name};"
 "request('/api/update','PUT',headers,f).then(function(data){var m=data.manifest||{};"
 "var lines=['应用名称：'+(m.appName||'未提供'),'App ID：'+(m.appid||'未提供'),'版本：'+(m.version||'未提供')];if(m.description)lines.push('简介：'+m.description);"
-"if(m.appid!=='8026111800000002')return cancelUpdate(token).then(function(){throw Error('所选 AMR 不是 HyperFile（App ID 不匹配）')});"
+"if(m.appid!=='8026111800000002')return cancelUpdate().then(function(){throw Error('所选 AMR 不是 HyperFile（App ID 不匹配）')});"
 "if(!confirm(lines.join('\\n')+'\\n\\n确认卸载并安装此 HyperFile 版本？'))return cancelUpdate(token).then(function(){return {cancelled:true}});"
-"return request('/api/update/confirm','POST',{'X-HyperFile-Token':token}).then(function(){return {started:true}})}).then(function(result){"
+"return request('/api/update/confirm','POST',{},null).then(function(){return {started:true}})}).then(function(result){"
 "if(result&&result.started)showUpdating();else{btn.disabled=false;statusEl.textContent='已取消更新'}}).catch(function(e){btn.disabled=false;statusEl.textContent='更新失败：'+e.message})};"
 "</script></main></body></html>";
 
@@ -509,6 +509,7 @@ static void hf_handle_update(int fd, const char *headers, const char *body_prefi
 
 static void hf_handle_update_confirm(int fd, const char *headers)
 {
+    (void)headers;
     if (access("/tmp/hyperfile-update.lock", F_OK) == 0) {
         hf_respond_json(fd, 409, "{\"ok\":false,\"error\":\"an update is already running\"}");
         return;
@@ -525,6 +526,7 @@ static void hf_handle_update_confirm(int fd, const char *headers)
 
 static void hf_handle_update_cancel(int fd, const char *headers)
 {
+    (void)headers;
     if (access("/tmp/hyperfile-update.lock", F_OK) == 0) {
         hf_respond_json(fd, 409, "{\"ok\":false,\"error\":\"an update is already running\"}");
         return;
