@@ -86,7 +86,7 @@
           <scroller class="card-scroll" scroll-y="true" show-scrollbar="false">
             <text class="section-heading">连接信息</text>
             <text class="share-info-label">访问验证码</text>
-            <text class="share-info-value">{{ running ? (updateToken || '读取中…') : '—' }}</text>
+            <text class="share-info-value">{{ running ? (updateToken || '读取失败') : '—' }}</text>
             <text class="share-info-label">服务状态</text>
             <text class="share-info-value">{{ running ? '运行中' : '已停止' }}</text>
             <text class="share-info-label">监听端口</text>
