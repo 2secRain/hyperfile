@@ -22,6 +22,7 @@
 #include "http_server.h"
 
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 /* ---- 宿主框架接口（iot-miniapp-sdk jsmodules/JSCModuleExtension.h）----
