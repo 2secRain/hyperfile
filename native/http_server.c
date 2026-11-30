@@ -63,12 +63,14 @@ static const char WEB_UPLOAD_HTML[] =
 ".entry:last-child{border-bottom:0}.name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}"
 ".folder{color:#ffb6ce}.meta{font-size:12px;color:#888;text-align:right}.actions{display:flex;justify-content:flex-end;gap:6px}.actions button{padding:7px 9px;font-size:12px}"
 "input[type=file]{display:none}.empty{padding:32px;text-align:center;color:#888}.status{min-height:24px;color:#aaa;font-size:13px;margin:12px 2px}"
+".upload-progress{display:none;margin:0 2px 14px;padding:12px 14px;background:#242424;border:1px solid #383838;border-radius:10px}.upload-progress.active{display:block}.upload-progress-head{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#ccc;margin-bottom:8px}.upload-progress-track{height:8px;background:#3a3a3a;border-radius:99px;overflow:hidden}.upload-progress-fill{height:100%;width:0;background:#ff7da8;border-radius:99px;transition:width .08s linear}.upload-progress-detail{font-size:12px;color:#888;margin-top:7px}"
 "@media(max-width:620px){main{padding:0 10px}.entry{grid-template-columns:minmax(0,1fr) 64px}.meta{display:none}.actions{grid-column:1/-1;justify-content:flex-start}}"
 "</style></head><body><header><h1>HyperFile</h1><nav><a href=\"/\">文件管理</a><a href=\"/terminal\">Shell</a><a href=\"/about\">关于</a></nav></header>"
 "<main><div class=\"crumb\" id=\"crumb\">/</div><div class=\"toolbar\">"
 "<label class=\"pick\">上传文件<input id=\"upload\" type=\"file\" multiple></label>"
 "<button class=\"primary\" id=\"newdir\">新建文件夹</button><button id=\"paste\">粘贴</button>"
 "<button id=\"up\">上一级</button><button id=\"refresh\">刷新</button></div><div class=\"status\" id=\"status\"></div>"
+"<div class=\"upload-progress\" id=\"uploadProgress\"><div class=\"upload-progress-head\"><span id=\"uploadProgressName\">上传中</span><span id=\"uploadProgressPercent\">0%</span></div><div class=\"upload-progress-track\"><div class=\"upload-progress-fill\" id=\"uploadProgressFill\"></div></div><div class=\"upload-progress-detail\" id=\"uploadProgressDetail\">准备上传…</div></div>"
 "<section class=\"panel\" id=\"list\"></section></main><script>"
 "var current='',clipboard=null;var list=document.getElementById('list'),statusEl=document.getElementById('status');"
 "function enc(v){return encodeURIComponent(v)}function join(a,b){return a?a+'/'+b:b}"
@@ -98,8 +100,10 @@ static const char WEB_UPLOAD_HTML[] =
 "document.getElementById('newdir').onclick=function(){var n=prompt('文件夹名称');if(!n)return;api('/api/mkdir?path='+enc(join(current,n)),'POST').then(function(){say('文件夹已创建');load()}).catch(function(e){say('创建失败：'+e.message)})};"
 "document.getElementById('paste').onclick=function(){if(!clipboard){say('剪贴板为空');return}var name=clipboard.split('/').pop(),dest=join(current,name);"
 "api('/api/copy?src='+enc(clipboard)+'&dest='+enc(dest),'POST').then(function(){say('已粘贴：'+dest);load()}).catch(function(e){say('粘贴失败：'+e.message)})};"
-"document.getElementById('upload').onchange=function(){var files=Array.prototype.slice.call(this.files);var i=0;function next(){if(i>=files.length){say('上传完成');load();return}var file=files[i++],xhr=new XMLHttpRequest();say('正在上传：'+file.name);"
-"xhr.open('PUT','/upload?path='+enc(current)+'&name='+enc(file.name));xhr.onload=function(){if(xhr.status===200)next();else say('上传失败：'+file.name)};xhr.onerror=function(){say('网络错误：'+file.name)};xhr.send(file)}next();this.value=''};"
+"var progressBox=document.getElementById('uploadProgress'),progressName=document.getElementById('uploadProgressName'),progressPercent=document.getElementById('uploadProgressPercent'),progressFill=document.getElementById('uploadProgressFill'),progressDetail=document.getElementById('uploadProgressDetail');"
+"function setUploadProgress(file,index,total,percent,loaded,size){progressBox.className='upload-progress active';progressName.textContent=file;progressPercent.textContent=Math.round(percent)+'%';progressFill.style.width=Math.max(0,Math.min(100,percent))+'%';progressDetail.textContent='文件 '+index+'/'+total+' · '+formatSize(loaded)+' / '+formatSize(size)}"
+"document.getElementById('upload').onchange=function(){var files=Array.prototype.slice.call(this.files);var i=0;function next(){if(i>=files.length){say('上传完成');progressPercent.textContent='100%';progressFill.style.width='100%';progressDetail.textContent='全部 '+files.length+' 个文件已上传';load();return}var file=files[i++],xhr=new XMLHttpRequest();say('正在上传：'+file.name);setUploadProgress(file.name,i,files.length,0,0,file.size);"
+"xhr.open('PUT','/upload?path='+enc(current)+'&name='+enc(file.name));xhr.upload.onprogress=function(e){if(e.lengthComputable)setUploadProgress(file.name,i,files.length,e.total?e.loaded/e.total*100:0,e.loaded,e.total)};xhr.onload=function(){if(xhr.status===200){setUploadProgress(file.name,i,files.length,100,file.size,file.size);next()}else{say('上传失败：'+file.name);progressDetail.textContent='上传失败，已停止队列'}};xhr.onerror=function(){say('网络错误：'+file.name);progressDetail.textContent='网络错误，已停止队列'};xhr.send(file)}if(files.length){progressBox.className='upload-progress active';next()}this.value=''};"
 "load();</script></body></html>\n";
 
 
