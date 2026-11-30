@@ -533,6 +533,7 @@ export default {
       if (this.initialLoadPromise) return this.initialLoadPromise
       console.log('[HyperFile][index] initializePage: begin')
       const task = withTimeout((async () => {
+        await fs.mkdir(UPLOAD_DIR)
         if (!this.lastPathRestored) {
           await this.restoreLastPath()
           this.lastPathRestored = true
