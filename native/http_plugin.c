@@ -72,7 +72,7 @@ static JSValue status_to_js(JSContext* ctx)
     JS_SetPropertyStr(ctx, obj, "dir", JS_NewString(ctx, st.dir));
     JS_SetPropertyStr(ctx, obj, "received", JS_NewInt64(ctx, st.received));
     JS_SetPropertyStr(ctx, obj, "lastFile", JS_NewString(ctx, st.last_file));
-    FILE *token_fp=fopen("/tmp/hyperfile-update.token","r"); char access_code[32]=""; if(token_fp){fgets(access_code,sizeof(access_code),token_fp);fclose(token_fp);access_code[strcspn(access_code,"\\r\\n")]=0;} JS_SetPropertyStr(ctx,obj,"accessCode",JS_NewString(ctx,access_code));
+    FILE *token_fp=fopen("/tmp/hyperfile-update.token","r"); char access_code[32]=""; if(token_fp){fgets(access_code,sizeof(access_code),token_fp);fclose(token_fp);access_code[strcspn(access_code,"\r\n")]=0;} JS_SetPropertyStr(ctx,obj,"accessCode",JS_NewString(ctx,access_code));
     return obj;
 }
 
