@@ -55,7 +55,7 @@
             <div class="share-qr-panel">
               <FlQrcode v-if="running && qrUrl" :text="qrUrl" :size="104" />
               <text class="share-address" v-if="running">{{ qrUrl }}</text>
-              <text class="share-muted" v-if="running && updateToken">更新验证码：{{ updateToken }}</text>
+              
               <text class="share-muted" v-if="!running">服务尚未启动</text>
             </div>
             <div :class="running ? 'primary-action action-stop' : 'primary-action'" @click="Toggle">
@@ -85,6 +85,8 @@
         <div class="share-info-card">
           <scroller class="card-scroll" scroll-y="true" show-scrollbar="false">
             <text class="section-heading">连接信息</text>
+            <text class="share-info-label">访问验证码</text>
+            <text class="share-info-value">{{ running ? (updateToken || '读取失败') : '—' }}</text>
             <text class="share-info-label">服务状态</text>
             <text class="share-info-value">{{ running ? '运行中' : '已停止' }}</text>
             <text class="share-info-label">监听端口</text>
@@ -224,9 +226,9 @@
         </div>
         <text class="file-actions-empty" v-if="selectedEntry && !selectedEntry.isDirectory && !textExtensions[selectedEntry.extension] && selectedEntry.extension !== 'AMR' && selectedEntry.extension !== 'SH'">暂无可用打开方式</text>
         <text class="file-actions-section">书籍</text>
-        <div class="file-action-row" v-if="selectedEntry && !selectedEntry.isDirectory && selectedEntry.extension === 'TXT'" @click="AddToShelf">
+        <div class="file-action-row" v-if="selectedEntry && !selectedEntry.isDirectory && (selectedEntry.extension === 'TXT' || selectedEntry.extension === 'EPUB' || selectedEntry.extension === 'UMD')" @click="AddToShelf">
           <text class="file-action-name">加入书架</text>
-          <text class="file-action-description">按当前阅读设置预分页并生成目录，秒开续读</text>
+          <text class="file-action-description">解析书籍并按当前阅读设置使用原生分页，生成目录与缓存</text>
         </div>
         <text class="file-actions-section">文件操作</text>
         <div class="file-action-row" v-if="selectedEntry && !selectedEntry.isDirectory" @click="CopyToClipboard">
@@ -386,6 +388,7 @@ import { addBook } from '../../utils/Bookshelf.js'
 import BuildInfo from '../../utils/BuildInfo.js'
 const HYPERFILE_APP_ID = '8026111800000002'
 const UPLOAD_DIR = '/userdisk/Favorite/HyperFile'
+const HTTP_ROOT = '/userdisk'
 const DATA_DIR = '/userdisk/HyperFile_Data'
 const LAST_PATH_FILE = DATA_DIR + '/last-directory.json'
 const PORT = 8080
@@ -444,7 +447,7 @@ function iconPathForName(name, directory) {
 
 // 可用内置阅读器打开的文本类扩展名
 const TEXT_EXTS = {
-  TXT: 1, MD: 1, LOG: 1, NOTE: 1, SRT: 1, INI: 1, CFG: 1, CONF: 1,
+  TXT: 1, EPUB: 1, UMD: 1, MD: 1, LOG: 1, NOTE: 1, SRT: 1, INI: 1, CFG: 1, CONF: 1,
   JSON: 1, XML: 1, YML: 1, YAML: 1, CSV: 1,
   SH: 1, JS: 1, PY: 1, C: 1, CPP: 1, H: 1, JAVA: 1, TS: 1, CSS: 1, LUA: 1, SQL: 1,
   HTML: 1, HTM: 1
@@ -456,7 +459,7 @@ export default {
   data() {
     return {
       page: 'local',
-      currentPath: '/',
+      currentPath: '/userdisk/Favorite/HyperFile',
       lastPathRestored: false,
       initialLoadPromise: null,
       entries: [],
@@ -530,6 +533,7 @@ export default {
       if (this.initialLoadPromise) return this.initialLoadPromise
       console.log('[HyperFile][index] initializePage: begin')
       const task = withTimeout((async () => {
+        await fs.mkdir(UPLOAD_DIR)
         if (!this.lastPathRestored) {
           await this.restoreLastPath()
           this.lastPathRestored = true
@@ -836,7 +840,7 @@ export default {
         this.ip = st.ip || ''
         this.received = st.received || 0
         this.qrUrl = st.running && st.ip ? 'http://' + st.ip + ':' + st.port + '/' : ''
-        this.updateToken = st.running ? await http.updateToken() : ''
+        this.updateToken = st.running ? String(await http.updateToken() || '').trim() : ''
       } catch (e) {
         this.showToast('共享服务状态获取失败')
       }
@@ -907,7 +911,7 @@ export default {
     async StartHttpd() {
       try {
         const http = await getHttp()
-        let status = await http.start(PORT, UPLOAD_DIR)
+        let status = await http.start(PORT, HTTP_ROOT)
         if (!status.running && status.starting) {
           this.showToast('正在启动共享服务…')
           status = await this.waitForServer()
@@ -916,7 +920,7 @@ export default {
         this.ip = status.ip || ''
         this.received = status.received || 0
         this.qrUrl = status.ip ? 'http://' + status.ip + ':' + status.port + '/' : ''
-        this.updateToken = this.running ? await http.updateToken() : ''
+        this.updateToken = this.running ? String(await http.updateToken() || '').trim() : ''
         this.showToast(this.running ? '共享服务已启动' : '启动失败')
       } catch (e) {
         this.showToast('启动失败：' + (e && e.message ? e.message : e))

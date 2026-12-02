@@ -21,6 +21,7 @@
 #include "file_manager.h"
 #include "amr_info.h"
 #include "amr_update.h"
+#include "web_shell.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -43,6 +44,12 @@
 #include <sys/wait.h>
 
 
+static const char AUTH_HTML[] =
+"<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>HyperFile 登录</title>"
+"<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#f7f5fb;color:#1c1b1f;font:16px system-ui;display:grid;place-items:center;padding:20px}.card{width:min(420px,100%);background:#fffbff;border:1px solid #e7e0ec;border-radius:28px;padding:30px}h1{font-size:24px;margin:0 0 8px;color:#6750a4}.muted{color:#625f67;font-size:14px;line-height:1.5}input,button{width:100%;padding:15px;border-radius:14px;font:inherit;margin-top:16px}input{border:1px solid #79747e;background:#fff}button{border:0;background:#6750a4;color:#fff;font-weight:600;cursor:pointer}#msg{color:#b3261e;font-size:14px;margin-top:12px}</style>"
+"<body><main class=\"card\"><h1>HyperFile</h1><p class=\"muted\">输入词典笔连接信息中显示的访问验证码。</p><form id=\"login\"><input id=\"code\" type=\"password\" inputmode=\"numeric\" autocomplete=\"current-password\" maxlength=\"16\" placeholder=\"访问验证码\" required><button>登录</button></form><div id=\"msg\"></div></main>"
+"<script>document.getElementById('login').onsubmit=function(e){e.preventDefault();var code=document.getElementById('code').value,msg=document.getElementById('msg');msg.textContent='验证中…';fetch('/api/auth/login',{method:'POST',headers:{'X-HyperFile-Code':code}}).then(function(r){return r.json().then(function(j){if(!r.ok)throw Error(j.error||'登录失败');return j})}).then(function(){location.replace('/')}).catch(function(x){msg.textContent=x.message;document.getElementById('code').value=''})};</script></body></html>";
+
 /* ---------------- 内置上传网页（单文件，无外部依赖） ---------------- */
 
 static const char WEB_UPLOAD_HTML[] =
@@ -50,26 +57,29 @@ static const char WEB_UPLOAD_HTML[] =
 "<html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
 "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
 "<title>HyperFile</title><style>"
-":root{color-scheme:dark;font-family:system-ui,sans-serif;background:#171717;color:#eee}"
-"*{box-sizing:border-box}body{margin:0;min-height:100vh}header{height:64px;padding:0 24px;display:flex;align-items:center;justify-content:space-between;background:#222;border-bottom:1px solid #333}"
-"h1{font-size:21px;margin:0;color:#ff7da8}.hint{font-size:13px;color:#999}"
-"main{max-width:1100px;margin:24px auto;padding:0 18px}.toolbar{display:flex;flex-wrap:wrap;gap:9px;margin:16px 0}"
-"button,.pick{border:0;border-radius:9px;padding:10px 15px;background:#333;color:#eee;font-size:14px;cursor:pointer}"
-"button.primary,.pick{background:#ff7da8;color:#20151a;font-weight:600}button.danger{color:#ff8c8c}"
-".crumb{padding:12px 14px;background:#242424;border-radius:9px;color:#bbb;overflow-wrap:anywhere}"
-".panel{margin-top:14px;background:#222;border:1px solid #333;border-radius:12px;overflow:hidden}"
-".entry{display:grid;grid-template-columns:minmax(0,1fr) 90px 150px;gap:12px;align-items:center;padding:13px 16px;border-bottom:1px solid #333}"
-".entry:last-child{border-bottom:0}.name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}"
-".folder{color:#ffb6ce}.meta{font-size:12px;color:#888;text-align:right}.actions{display:flex;justify-content:flex-end;gap:6px}.actions button{padding:7px 9px;font-size:12px}"
-"input[type=file]{display:none}.empty{padding:32px;text-align:center;color:#888}.status{min-height:24px;color:#aaa;font-size:13px;margin:12px 2px}"
-"@media(max-width:620px){main{padding:0 10px}.entry{grid-template-columns:minmax(0,1fr) 64px}.meta{display:none}.actions{grid-column:1/-1;justify-content:flex-start}}"
-"</style></head><body><header><h1>HyperFile</h1><nav><a href=\"/\">文件管理</a><a href=\"/about\">关于</a></nav></header>"
+":root{color-scheme:light;font-family:Roboto,system-ui,sans-serif;background:#f7f5fb;color:#1c1b1f}"
+"*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#f7f5fb}header{height:72px;padding:0 28px;display:flex;align-items:center;justify-content:space-between;background:#fffbff;border-bottom:1px solid #e7e0ec}"
+"h1{font-size:22px;margin:0;color:#6750a4;font-weight:650}.hint{font-size:13px;color:#79747e}"
+"header nav{display:flex;gap:8px}header nav a{padding:10px 14px;border-radius:999px;color:#49454f;text-decoration:none;font-size:14px}header nav a:hover{background:#eee8f5}"
+"main{max-width:1120px;margin:28px auto;padding:0 20px}.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}"
+"button,.pick{border:0;border-radius:999px;padding:11px 18px;background:#e9e1f2;color:#4a4458;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}"
+"button.primary,.pick{background:#6750a4;color:#fff;font-weight:600}button.danger{background:#f9dedc;color:#8c1d18}button:hover,.pick:hover{filter:brightness(.97)}"
+".crumb{padding:14px 18px;background:#fff;border:1px solid #e7e0ec;border-radius:16px;color:#625f67;overflow-wrap:anywhere}"
+".panel{margin-top:14px;background:#fff;border:1px solid #e7e0ec;border-radius:20px;overflow:hidden;box-shadow:0 2px 8px #211a2a08}"
+".entry{display:grid;grid-template-columns:minmax(0,1fr) 100px 160px;gap:12px;align-items:center;padding:14px 18px;border-bottom:1px solid #f0ebf5}"
+".entry:last-child{border-bottom:0}.name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;color:#29252f}"
+".folder{color:#6750a4;font-weight:600}.meta{font-size:12px;color:#79747e;text-align:right}.actions{display:flex;justify-content:flex-end;gap:6px}.actions button{padding:8px 12px;font-size:12px}"
+"input[type=file]{display:none}.empty{padding:36px;text-align:center;color:#79747e}.status{min-height:24px;color:#625f67;font-size:13px;margin:12px 2px}"
+".upload-progress{display:none;margin:0 2px 14px;padding:16px 18px;background:#fff;border:1px solid #e7e0ec;border-radius:18px}.upload-progress.active{display:block}.upload-progress-head{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#49454f;margin-bottom:10px}.upload-progress-track{height:8px;background:#e7e0ec;border-radius:99px;overflow:hidden}.upload-progress-fill{height:100%;width:0;background:#6750a4;border-radius:99px;transition:width .08s linear}.upload-progress-detail{font-size:12px;color:#79747e;margin-top:8px}"
+"@media(max-width:620px){header{padding:0 14px}main{padding:0 10px}.entry{grid-template-columns:minmax(0,1fr) 64px}.meta{display:none}.actions{grid-column:1/-1;justify-content:flex-start}}"
+"</style></head><body><header><h1>HyperFile</h1><nav><a href=\"/\">文件管理</a><a href=\"/terminal\">Shell</a><a href=\"/about\">关于</a></nav></header>"
 "<main><div class=\"crumb\" id=\"crumb\">/</div><div class=\"toolbar\">"
 "<label class=\"pick\">上传文件<input id=\"upload\" type=\"file\" multiple></label>"
 "<button class=\"primary\" id=\"newdir\">新建文件夹</button><button id=\"paste\">粘贴</button>"
 "<button id=\"up\">上一级</button><button id=\"refresh\">刷新</button></div><div class=\"status\" id=\"status\"></div>"
+"<div class=\"upload-progress\" id=\"uploadProgress\"><div class=\"upload-progress-head\"><span id=\"uploadProgressName\">上传中</span><span id=\"uploadProgressPercent\">0%</span></div><div class=\"upload-progress-track\"><div class=\"upload-progress-fill\" id=\"uploadProgressFill\"></div></div><div class=\"upload-progress-detail\" id=\"uploadProgressDetail\">准备上传…</div></div>"
 "<section class=\"panel\" id=\"list\"></section></main><script>"
-"var current='',clipboard=null;var list=document.getElementById('list'),statusEl=document.getElementById('status');"
+"var current='Favorite/HyperFile',clipboard=null;var list=document.getElementById('list'),statusEl=document.getElementById('status');"
 "function enc(v){return encodeURIComponent(v)}function join(a,b){return a?a+'/'+b:b}"
 "function say(s){statusEl.textContent=s}function api(url,method){return fetch(url,{method:method||'GET'}).then(function(r){return r.json().then(function(j){if(!r.ok||j.ok===false)throw Error(j.error||('HTTP '+r.status));return j})})}"
 "function installAmr(rel,name){function start(selfUpdate){var url='/api/install?path='+enc(rel)+(selfUpdate?'&selfUpdate=1':'');"
@@ -97,8 +107,10 @@ static const char WEB_UPLOAD_HTML[] =
 "document.getElementById('newdir').onclick=function(){var n=prompt('文件夹名称');if(!n)return;api('/api/mkdir?path='+enc(join(current,n)),'POST').then(function(){say('文件夹已创建');load()}).catch(function(e){say('创建失败：'+e.message)})};"
 "document.getElementById('paste').onclick=function(){if(!clipboard){say('剪贴板为空');return}var name=clipboard.split('/').pop(),dest=join(current,name);"
 "api('/api/copy?src='+enc(clipboard)+'&dest='+enc(dest),'POST').then(function(){say('已粘贴：'+dest);load()}).catch(function(e){say('粘贴失败：'+e.message)})};"
-"document.getElementById('upload').onchange=function(){var files=Array.prototype.slice.call(this.files);var i=0;function next(){if(i>=files.length){say('上传完成');load();return}var file=files[i++],xhr=new XMLHttpRequest();say('正在上传：'+file.name);"
-"xhr.open('PUT','/upload?path='+enc(current)+'&name='+enc(file.name));xhr.onload=function(){if(xhr.status===200)next();else say('上传失败：'+file.name)};xhr.onerror=function(){say('网络错误：'+file.name)};xhr.send(file)}next();this.value=''};"
+"var progressBox=document.getElementById('uploadProgress'),progressName=document.getElementById('uploadProgressName'),progressPercent=document.getElementById('uploadProgressPercent'),progressFill=document.getElementById('uploadProgressFill'),progressDetail=document.getElementById('uploadProgressDetail');"
+"function setUploadProgress(file,index,total,percent,loaded,size){progressBox.className='upload-progress active';progressName.textContent=file;progressPercent.textContent=Math.round(percent)+'%';progressFill.style.width=Math.max(0,Math.min(100,percent))+'%';progressDetail.textContent='文件 '+index+'/'+total+' · '+formatSize(loaded)+' / '+formatSize(size)}"
+"document.getElementById('upload').onchange=function(){var files=Array.prototype.slice.call(this.files);var i=0;function next(){if(i>=files.length){say('上传完成');progressPercent.textContent='100%';progressFill.style.width='100%';progressDetail.textContent='全部 '+files.length+' 个文件已上传';load();return}var file=files[i++],xhr=new XMLHttpRequest();say('正在上传：'+file.name);setUploadProgress(file.name,i,files.length,0,0,file.size);"
+"xhr.open('PUT','/upload?path='+enc(current)+'&name='+enc(file.name));xhr.upload.onprogress=function(e){if(e.lengthComputable)setUploadProgress(file.name,i,files.length,e.total?e.loaded/e.total*100:0,e.loaded,e.total)};xhr.onload=function(){if(xhr.status===200){setUploadProgress(file.name,i,files.length,100,file.size,file.size);next()}else{say('上传失败：'+file.name);progressDetail.textContent='上传失败，已停止队列'}};xhr.onerror=function(){say('网络错误：'+file.name);progressDetail.textContent='网络错误，已停止队列'};xhr.send(file)}if(files.length){progressBox.className='upload-progress active';next()}this.value=''};"
 "load();</script></body></html>\n";
 
 
@@ -106,32 +118,32 @@ static const char ABOUT_HTML[] =
 "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
 "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
 "<title>关于 HyperFile</title><style>"
-"body{margin:0;background:#171717;color:#eee;font:15px system-ui,sans-serif}"
-"header{padding:18px 24px;background:#222;border-bottom:1px solid #333;display:flex;justify-content:space-between}"
-"a{color:#ff9cbd;text-decoration:none;margin-left:14px}main{max-width:720px;margin:30px auto;padding:0 18px}"
-".card{background:#222;border:1px solid #333;border-radius:12px;padding:20px;margin-top:18px}"
-"input,button{padding:11px;border-radius:8px;border:1px solid #444;background:#292929;color:#eee;margin:8px 0}"
-"button{background:#ff7da8;color:#24151b;border:0;font-weight:600;cursor:pointer}"
-".muted{color:#999;font-size:13px;line-height:1.6}#status{margin-top:12px;color:#ffb6ce}"
+"body{margin:0;background:#f7f5fb;color:#1c1b1f;font:15px system-ui,sans-serif}"
+"header{padding:18px 24px;background:#fffbff;border-bottom:1px solid #e7e0ec;display:flex;justify-content:space-between}"
+"a{color:#6750a4;text-decoration:none;margin-left:14px}main{max-width:720px;margin:30px auto;padding:0 18px}"
+".card{background:#fffbff;border:1px solid #e7e0ec;border-radius:24px;padding:24px;margin-top:18px}"
+"input,button{padding:12px;border-radius:12px;border:1px solid #79747e;background:#fff;color:#1c1b1f;margin:8px 0}"
+"button{background:#6750a4;color:#fff;border:0;font-weight:600;cursor:pointer}"
+".muted{color:#625f67;font-size:13px;line-height:1.6}#status{margin-top:12px;color:#6750a4}"
 "</style></head><body><header><b>HyperFile</b><nav><a href=\"/\">文件管理</a><a href=\"/about\">关于</a></nav></header>"
 "<main><h2>关于 HyperFile</h2><p class=\"muted\">HyperFile 文件传输与设备管理工具。</p>"
 "<section class=\"card\"><h3>手动更新</h3>"
-"<p class=\"muted\">选择新版本 HyperFile AMR 安装包，并输入设备主界面显示的更新验证码。更新期间 HTTP 服务会停止，安装完成后应用将自动重新启动。</p>"
+"<p class=\"muted\">选择 HyperFile AMR 更新包。服务端校验文件大小、AMR 格式及 HyperFile App ID；更新期间服务会停止，完成后应用自动重新启动。</p>"
 "<input id=\"pkg\" type=\"file\" accept=\".amr\"><br>"
-"<input id=\"token\" type=\"password\" inputmode=\"numeric\" maxlength=\"12\" placeholder=\"设备上显示的更新验证码\"><br>"
+
 "<button id=\"update\">手动更新</button><div id=\"status\"></div></section>"
 "<script>var btn=document.getElementById('update'),statusEl=document.getElementById('status');"
 "function request(url,method,headers,body){return fetch(url,{method:method,headers:headers,body:body}).then(function(r){return r.json().then(function(j){if(!r.ok||!j.ok)throw Error(j.error||('HTTP '+r.status));return j})})}"
-"function cancelUpdate(token){return request('/api/update/preview','DELETE',{'X-HyperFile-Token':token})}"
+"function cancelUpdate(){return request('/api/update/preview','DELETE',{},null)}"
 "function showUpdating(){document.body.innerHTML='<main style=\"font:16px sans-serif;text-align:center;padding:40px\"><h2>HyperFile 正在更新</h2><p>更新程序已启动。请勿关闭设备或中断电源，完成后 HyperFile 将自动重新启动。</p><p>如长时间未恢复，请查看 /tmp/hyperfile-update.log。</p></main>'}"
-"btn.onclick=function(){var f=document.getElementById('pkg').files[0],token=document.getElementById('token').value;"
-"if(!f){statusEl.textContent='请先选择 AMR 文件';return}if(!token){statusEl.textContent='请输入设备上显示的更新验证码';return}"
-"btn.disabled=true;statusEl.textContent='正在上传并读取应用信息…';var headers={'X-File-Name':f.name,'X-HyperFile-Token':token};"
+"btn.onclick=function(){var f=document.getElementById('pkg').files[0];"
+"if(!f){statusEl.textContent='请先选择 AMR 文件';return}"
+"btn.disabled=true;statusEl.textContent='正在上传并读取应用信息…';var headers={'X-File-Name':f.name};"
 "request('/api/update','PUT',headers,f).then(function(data){var m=data.manifest||{};"
 "var lines=['应用名称：'+(m.appName||'未提供'),'App ID：'+(m.appid||'未提供'),'版本：'+(m.version||'未提供')];if(m.description)lines.push('简介：'+m.description);"
-"if(m.appid!=='8026111800000002')return cancelUpdate(token).then(function(){throw Error('所选 AMR 不是 HyperFile（App ID 不匹配）')});"
+"if(m.appid!=='8026111800000002')return cancelUpdate().then(function(){throw Error('所选 AMR 不是 HyperFile（App ID 不匹配）')});"
 "if(!confirm(lines.join('\\n')+'\\n\\n确认卸载并安装此 HyperFile 版本？'))return cancelUpdate(token).then(function(){return {cancelled:true}});"
-"return request('/api/update/confirm','POST',{'X-HyperFile-Token':token}).then(function(){return {started:true}})}).then(function(result){"
+"return request('/api/update/confirm','POST',{},null).then(function(){return {started:true}})}).then(function(result){"
 "if(result&&result.started)showUpdating();else{btn.disabled=false;statusEl.textContent='已取消更新'}}).catch(function(e){btn.disabled=false;statusEl.textContent='更新失败：'+e.message})};"
 "</script></main></body></html>";
 
@@ -143,6 +155,12 @@ static volatile int g_stop = 0;
 static pthread_t g_thread;
 static int g_thread_started = 0;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+static char g_auth_session[65];
+static time_t g_auth_expiry;
+typedef struct { char ip[64]; int failures; time_t window_start; time_t locked_until; } hf_auth_attempt_t;
+static hf_auth_attempt_t g_auth_attempts[16];
+static unsigned g_auth_attempt_cursor;
+
 
 /* ---------------- 工具 ---------------- */
 
@@ -408,24 +426,6 @@ static int hf_launch_amr_install(const char *filepath)
 #define UPDATE_PART "/tmp/hyperfile-update.amr.part"
 #define UPDATE_TOKEN_FILE "/tmp/hyperfile-update.token"
 
-static int hf_update_token_valid(const char *headers)
-{
-    char supplied[64] = "", expected[64] = "";
-    FILE *fp;
-    if (!hf_get_header(headers, "X-HyperFile-Token", supplied, sizeof(supplied))) return 0;
-    fp = fopen(UPDATE_TOKEN_FILE, "r");
-    if (!fp) return 0;
-    if (!fgets(expected, sizeof(expected), fp)) expected[0] = 0;
-    fclose(fp);
-    supplied[strcspn(supplied, "\r\n")] = 0;
-    expected[strcspn(expected, "\r\n")] = 0;
-    if (!expected[0] || strlen(supplied) != strlen(expected)) return 0;
-    unsigned char diff = 0;
-    for (size_t i = 0; i < strlen(expected); ++i)
-        diff |= (unsigned char)(supplied[i] ^ expected[i]);
-    return diff == 0;
-}
-
 static int hf_write_all(int fd, const char *data, size_t length)
 {
     size_t offset = 0;
@@ -447,10 +447,6 @@ static void hf_handle_update(int fd, const char *headers, const char *body_prefi
     int failed = 0;
     if (access("/tmp/hyperfile-update.lock", F_OK) == 0) {
         hf_respond_json(fd, 409, "{\"ok\":false,\"error\":\"an update is already running\"}");
-        return;
-    }
-    if (!hf_update_token_valid(headers)) {
-        hf_respond_json(fd, 403, "{\"ok\":false,\"error\":\"invalid update code\"}");
         return;
     }
     if (!hf_get_header(headers, "X-File-Name", filename, sizeof(filename)) ||
@@ -502,18 +498,20 @@ static void hf_handle_update(int fd, const char *headers, const char *body_prefi
         hf_respond_json(fd, 400, msg);
         return;
     }
+    if (!hf_amr_manifest_appid_matches(manifest, manifest_length, HF_HYPERFILE_APP_ID)) {
+        free(manifest); unlink(UPDATE_PACKAGE);
+        hf_respond_json(fd, 400, "{\"ok\":false,\"error\":\"AMR App ID does not match HyperFile\"}");
+        return;
+    }
     hf_respond_manifest(fd, manifest, manifest_length);
     free(manifest);
 }
 
 static void hf_handle_update_confirm(int fd, const char *headers)
 {
+    (void)headers;
     if (access("/tmp/hyperfile-update.lock", F_OK) == 0) {
         hf_respond_json(fd, 409, "{\"ok\":false,\"error\":\"an update is already running\"}");
-        return;
-    }
-    if (!hf_update_token_valid(headers)) {
-        hf_respond_json(fd, 403, "{\"ok\":false,\"error\":\"invalid update code\"}");
         return;
     }
     if (hf_amr_start_staged_update() != 0) {
@@ -528,10 +526,7 @@ static void hf_handle_update_confirm(int fd, const char *headers)
 
 static void hf_handle_update_cancel(int fd, const char *headers)
 {
-    if (!hf_update_token_valid(headers)) {
-        hf_respond_json(fd, 403, "{\"ok\":false,\"error\":\"invalid update code\"}");
-        return;
-    }
+    (void)headers;
     if (access("/tmp/hyperfile-update.lock", F_OK) == 0) {
         hf_respond_json(fd, 409, "{\"ok\":false,\"error\":\"an update is already running\"}");
         return;
@@ -542,6 +537,34 @@ static void hf_handle_update_cancel(int fd, const char *headers)
         return;
     }
     hf_respond_json(fd, 200, "{\"ok\":true,\"cancelled\":true}");
+}
+
+
+static hf_auth_attempt_t *hf_auth_attempt_for(const char *ip)
+{
+    for(size_t i=0;i<16;i++)if(g_auth_attempts[i].ip[0]&&strcmp(g_auth_attempts[i].ip,ip)==0)return &g_auth_attempts[i];
+    hf_auth_attempt_t *a=&g_auth_attempts[g_auth_attempt_cursor++%16];memset(a,0,sizeof(*a));snprintf(a->ip,sizeof(a->ip),"%s",ip);return a;
+}
+static int hf_auth_cookie_valid(const char *headers)
+{
+    char cookie[512]="",value[80]="";if(!hf_get_header(headers,"Cookie",cookie,sizeof(cookie)))return 0;
+    char *p=strstr(cookie,"HFSESSION=");if(!p)return 0;p+=10;size_t n=0;while(p[n]&&p[n]!=';'&&n<sizeof(value)-1)n++;memcpy(value,p,n);value[n]=0;
+    if(!g_auth_session[0]||time(NULL)>g_auth_expiry||strlen(value)!=64)return 0;
+    unsigned char diff=0;for(size_t i=0;i<64;i++)diff|=(unsigned char)(value[i]^g_auth_session[i]);return diff==0;
+}
+static void hf_auth_login(int fd,const char *headers,const char *ip)
+{
+    time_t now=time(NULL);hf_auth_attempt_t *a=hf_auth_attempt_for(ip);
+    if(a->locked_until>now){hf_respond_json(fd,429,"{\"ok\":false,\"error\":\"登录失败过多，暂时锁定\"}");return;}
+    char supplied[64]="";hf_get_header(headers,"X-HyperFile-Code",supplied,sizeof(supplied));supplied[strcspn(supplied,"\r\n")]=0;
+    FILE *fp=fopen(UPDATE_TOKEN_FILE,"r");char expected[64]="";if(fp){fgets(expected,sizeof(expected),fp);fclose(fp);}expected[strcspn(expected,"\r\n")]=0;
+    size_t n=strlen(expected),m=strlen(supplied);unsigned char diff=(unsigned char)(n^m);for(size_t i=0;i<n;i++)diff|=(unsigned char)(expected[i]^(i<m?supplied[i]:0));
+    if(!expected[0]||diff){if(!a->window_start||now-a->window_start>60){a->window_start=now;a->failures=0;}if(++a->failures>=5){a->locked_until=now+60;a->failures=0;}
+      hf_respond_json(fd,a->locked_until>now?429:401,a->locked_until>now?"{\"ok\":false,\"error\":\"已锁定 60 秒\"}":"{\"ok\":false,\"error\":\"访问验证码错误\"}");return;}
+    a->failures=0;a->window_start=0;a->locked_until=0;
+    unsigned char random[32];int rnd=open("/dev/urandom",O_RDONLY);if(rnd>=0){(void)read(rnd,random,sizeof(random));close(rnd);}else memset(random,(unsigned char)(now^getpid()),sizeof(random));
+    static const char hex[]="0123456789abcdef";for(size_t i=0;i<32;i++){g_auth_session[i*2]=hex[random[i]>>4];g_auth_session[i*2+1]=hex[random[i]&15];}g_auth_session[64]=0;g_auth_expiry=now+28800;
+    const char body[]="{\"ok\":true}";char response[512];int len=snprintf(response,sizeof(response),"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %zu\r\nSet-Cookie: HFSESSION=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n%s",strlen(body),g_auth_session,body);hf_send_all(fd,response,(size_t)len);
 }
 
 /* ---------------- 连接处理 ---------------- */
@@ -619,7 +642,7 @@ static void hf_handle_upload(int fd, const char* path, const char* headers,
     hf_respond_json(fd, 200, json);
 }
 
-static void hf_handle_conn(int fd)
+static void hf_handle_conn(int fd, const char *client_ip)
 {
     char headers[16384];
     size_t total_read = 0;
@@ -633,6 +656,8 @@ static void hf_handle_conn(int fd)
     char method[16] = "", path[1024] = "";
     sscanf(headers, "%15s %1023s", method, path);
 
+    if(strcmp(method,"POST")==0&&strcmp(path,"/api/auth/login")==0){hf_auth_login(fd,headers,client_ip);close(fd);return;}
+    if(!hf_auth_cookie_valid(headers)){if(strcmp(method,"GET")==0&&strcmp(path,"/")==0)hf_respond(fd,200,"OK","text/html; charset=utf-8",AUTH_HTML,sizeof(AUTH_HTML)-1);else hf_respond_json(fd,401,"{\"ok\":false,\"error\":\"需要登录\"}");close(fd);return;}
     /* body 可能已经随头部一起读进来了，记下前缀 */
     const char* body_prefix = headers + hlen;
     /* Use the byte count returned by recv; strlen is invalid for binary bodies. */
@@ -643,7 +668,12 @@ static void hf_handle_conn(int fd)
     if (hf_get_header(headers, "Content-Length", cl_buf, sizeof(cl_buf)))
         content_len = strtol(cl_buf, NULL, 10);
 
-    if (strcmp(method, "GET") == 0 && strcmp(path, "/") == 0) {
+    if (strcmp(method, "GET") == 0 && strcmp(path, "/terminal") == 0) {
+        hf_shell_serve_page(fd);
+    } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/shell") == 0) {
+        if (hf_shell_upgrade(fd, headers))
+            return; /* detached WebSocket worker owns fd */
+    } else if (strcmp(method, "GET") == 0 && strcmp(path, "/") == 0) {
         hf_respond(fd, 200, "OK", "text/html; charset=utf-8",
                    WEB_UPLOAD_HTML, sizeof(WEB_UPLOAD_HTML) - 1);
     } else if (strcmp(method, "GET") == 0 && strcmp(path, "/about") == 0) {
@@ -792,9 +822,20 @@ static void* hf_server_thread(void* arg)
         int nodelay = 1;
         setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
 
-        hf_handle_conn(fd); /* 内部会 close(fd) */
+        struct sockaddr_in peer;socklen_t peer_len=sizeof(peer);char client_ip[64]="unknown";if(getpeername(fd,(struct sockaddr*)&peer,&peer_len)==0)inet_ntop(AF_INET,&peer.sin_addr,client_ip,sizeof(client_ip));hf_handle_conn(fd,client_ip); /* 内部会 close(fd) */
     }
     return NULL;
+}
+
+static void hf_ensure_access_code(void)
+{
+    char code[32]="";FILE *fp=fopen(UPDATE_TOKEN_FILE,"r");
+    if(fp){if(fgets(code,sizeof(code),fp))code[strcspn(code,"\r\n")]=0;fclose(fp);}
+    if(code[0]&&strlen(code)>=4)return;
+    unsigned char r[4]={0};int fd=open("/dev/urandom",O_RDONLY);if(fd>=0){(void)read(fd,r,sizeof(r));close(fd);}
+    unsigned value=((unsigned)r[0]<<24)|((unsigned)r[1]<<16)|((unsigned)r[2]<<8)|r[3];
+    snprintf(code,sizeof(code),"%06u",value%1000000u);
+    fp=fopen(UPDATE_TOKEN_FILE,"w");if(fp){fprintf(fp,"%s\n",code);fclose(fp);chmod(UPDATE_TOKEN_FILE,0600);}
 }
 
 int hf_server_start(int port, const char* upload_dir)
@@ -806,6 +847,7 @@ int hf_server_start(int port, const char* upload_dir)
     }
 
     snprintf(g_status.dir, sizeof(g_status.dir), "%s", upload_dir);
+    hf_ensure_access_code();
     g_status.port = port;
     g_status.received = 0;
     g_status.last_file[0] = '\0';

@@ -16,7 +16,7 @@
     </div>
 
     <div class="local-status" v-if="loading || books.length === 0">
-      <text class="empty-text">{{ loading ? '正在读取书架…' : '书架空空的，在文件操作里把 TXT 加入书架吧' }}</text>
+      <text class="empty-text">{{ loading ? '正在读取书架…' : '书架空空的，在文件操作里把 TXT、EPUB 或 UMD 加入书架吧' }}</text>
     </div>
 
     <scroller v-else class="local-shelf" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
@@ -28,7 +28,7 @@
           <div class="local-card-name-viewport">
             <text :class="book.name && book.name.length > 12 ? 'local-card-name local-card-name-marquee' : 'local-card-name'">{{ book.name }}</text>
           </div>
-          <text class="local-card-meta">{{ book.pageCount }} 页 · 已读 {{ percentOf(book) }}%</text>
+          <text class="local-card-meta">{{ book.format || 'TXT' }} · {{ book.pageCount }} 页 · 已读 {{ percentOf(book) }}%</text>
         </div>
         <div class="shelf-card-actions" :style="{flexDirection: 'row'}">
           <div class="shelf-card-action" @click="openBookSettings(book)">

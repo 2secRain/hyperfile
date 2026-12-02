@@ -40,7 +40,7 @@ fi
 mkdir -p "$OUT" "$LIBS"
 echo "== Build standalone hyperfile-httpd ($TARGET) =="
 "${CC[@]}" -O2 -g0 -fno-ident -I "$INC" \
-  "$ROOT/native/http_server.c" "$ROOT/native/file_manager.c" "$ROOT/native/amr_info.c" \
+  "$ROOT/native/http_server.c" "$ROOT/native/web_shell.c" "$ROOT/native/file_manager.c" "$ROOT/native/amr_info.c" \
   "$ROOT/native/amr_update.c" "$ROOT/native/httpd_main.c" \
   -lpthread -o "$OUT/hyperfile-httpd"
 
@@ -83,13 +83,23 @@ echo "== Build native local operations JSAPI =="
   -I "$INC" "$ROOT/native/local_ops_plugin.c" "$ROOT/native/amr_info.c" \
   "$ROOT/native/amr_update.c" \
   -o "$OUT/libjsapi_hyperfile_local_ops.so"
+echo "== Build standalone EPUB file extension JSAPI =="
+"${CC[@]}" -shared -fPIC -O2 -g0 -fvisibility=hidden \
+  -I "$INC" -I "$INC/third_party" "$ROOT/native/epub_plugin.c" \
+  "$ROOT/native/epub_parser.c" "$ROOT/native/third_party/miniz.c" \
+  "$ROOT/native/third_party/miniz_tdef.c" "$ROOT/native/third_party/miniz_tinfl.c" \
+  -pthread -o "$OUT/libjsapi_hyperfile_file_ext_epub.so"
 if [ "$TARGET" = "arm64" ]; then
   cp "$OUT/libjsapi_hyperfile_local_ops.so" "$LIBS/arm64/libjsapi_hyperfile_local_ops.so"
   cp "$OUT/libjsapi_hyperfile_local_ops.so" "$LIBS/arm64-orange/libjsapi_hyperfile_local_ops.so"
-  chmod 755 "$LIBS/arm64/libjsapi_hyperfile_local_ops.so" "$LIBS/arm64-orange/libjsapi_hyperfile_local_ops.so"
+  cp "$OUT/libjsapi_hyperfile_file_ext_epub.so" "$LIBS/arm64/libjsapi_hyperfile_file_ext_epub.so"
+  cp "$OUT/libjsapi_hyperfile_file_ext_epub.so" "$LIBS/arm64-orange/libjsapi_hyperfile_file_ext_epub.so"
+  chmod 755 "$LIBS/arm64/libjsapi_hyperfile_local_ops.so" "$LIBS/arm64-orange/libjsapi_hyperfile_local_ops.so" "$LIBS/arm64/libjsapi_hyperfile_file_ext_epub.so" "$LIBS/arm64-orange/libjsapi_hyperfile_file_ext_epub.so"
 else
   cp "$OUT/libjsapi_hyperfile_local_ops.so" "$LIBS/libjsapi_hyperfile_local_ops.so"
   chmod 755 "$LIBS/libjsapi_hyperfile_local_ops.so"
+  cp "$OUT/libjsapi_hyperfile_file_ext_epub.so" "$LIBS/libjsapi_hyperfile_file_ext_epub.so"
+  chmod 755 "$LIBS/libjsapi_hyperfile_file_ext_epub.so"
 fi
 
 echo "== ELF checks =="
@@ -99,6 +109,7 @@ if [ "$TARGET" = "arm64" ]; then
     "$LIBS/arm64/libhyperfile-updater.so"
     "$LIBS/arm64/libjsapi_hyperfile_http.so"
     "$LIBS/arm64/libjsapi_hyperfile_local_ops.so"
+    "$LIBS/arm64/libjsapi_hyperfile_file_ext_epub.so"
   )
 else
   CHECK_FILES=(
@@ -106,6 +117,7 @@ else
     "$LIBS/libhyperfile-updater.so"
     "$LIBS/libjsapi_hyperfile_http.so"
     "$LIBS/libjsapi_hyperfile_local_ops.so"
+    "$LIBS/libjsapi_hyperfile_file_ext_epub.so"
   )
 fi
 for f in "${CHECK_FILES[@]}"; do
