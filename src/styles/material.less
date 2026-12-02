@@ -1288,45 +1288,142 @@
   flex-direction: column;
 }
 
-.apps-shelf {
+.apps-toolbar {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.apps-heading {
+  flex: 1;
+  flex-direction: column;
+}
+
+.apps-title {
+  font-size: 19px;
+  font-weight: bold;
+  color: @on-surface;
+}
+
+.apps-subtitle {
+  margin-top: 3px;
+  font-size: 12px;
+  color: @on-surface-variant;
+}
+
+.apps-toolbar-action {
+  height: 38px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  margin-left: 8px;
+  border-radius: 18px;
+  background-color: @surface-container-high;
+}
+
+.apps-install-action {
+  background-color: @primary;
+}
+
+.apps-toolbar-label {
+  font-size: 13px;
+  color: @on-surface;
+}
+
+.apps-toolbar-label-primary {
+  color: @on-primary;
+}
+
+.apps-list {
   width: 100%;
   flex: 1;
   min-height: 0;
-  flex-direction: row;
-  padding-bottom: 4px;
-}
-
-.app-card {
-  width: 168px;
-  height: 168px;
-  flex-shrink: 0;
-  margin-right: 12px;
-  padding: 16px;
-  border-radius: 24px;
+  border-radius: 18px;
   background-color: @surface-container;
-  flex-direction: column;
-  align-items: flex-start;
 }
 
-.app-card-icon-box {
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-  background-color: @surface-container-highest;
+.apps-empty {
+  padding: 22px 16px;
+  font-size: 14px;
+  color: @on-surface-variant;
+}
+
+.apps-error {
+  color: @error;
+}
+
+.app-managed-row {
+  min-height: 76px;
+  flex-direction: row;
   align-items: center;
-  justify-content: center;
+  padding: 10px 12px;
+  border-bottom-width: 1px;
+  border-bottom-color: @outline-variant;
 }
 
-.app-card-icon {
+.app-managed-icon {
   width: 34px;
   height: 34px;
+  flex-shrink: 0;
 }
 
-.app-card-name {
-  margin-top: 14px;
-  font-size: 17px;
+.app-managed-copy {
+  flex: 1;
+  min-width: 0;
+  margin-left: 10px;
+  flex-direction: column;
+}
+
+.app-managed-name {
+  font-size: 15px;
   font-weight: bold;
   color: @on-surface;
+}
+
+.app-managed-meta {
+  margin-top: 4px;
+  font-size: 11px;
+  color: @on-surface-variant;
+}
+
+.app-managed-actions {
+  flex-direction: row;
+  align-items: center;
+  margin-left: 8px;
+}
+
+.app-action-button {
+  min-width: 48px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  margin-left: 6px;
+  border-radius: 17px;
+  background-color: @surface-container-high;
+}
+
+.app-launch-button {
+  background-color: @primary;
+}
+
+.app-uninstall-button {
+  background-color: @surface-container-high;
+}
+
+.app-action-label {
+  font-size: 12px;
+  color: @on-surface;
+}
+
+.app-action-label-primary {
+  color: @on-primary;
+}
+
+.app-action-label-danger {
+  color: @error;
 }
 
 /* ---------- 设置页 · 关于入口卡片 ---------- */
