@@ -225,12 +225,37 @@
     </div>
 
     <div class="page-body apps-body" v-else-if="page === 'apps'">
-      <scroller class="apps-shelf" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
-        <div class="app-card" v-for="app in apps" :key="app.name" @click="openApp(app)">
-          <div class="app-card-icon-box">
-            <image class="app-card-icon" :src="app.icon" />
+      <div class="apps-toolbar">
+        <div class="apps-heading">
+          <text class="apps-title">已安装应用</text>
+          <text class="apps-subtitle">启动应用，或卸载明确允许卸载的应用</text>
+        </div>
+        <div class="apps-toolbar-action" @click="refreshApps">
+          <image class="material-icon" src="/assets/icons/refresh.png" />
+          <text class="apps-toolbar-label">刷新</text>
+        </div>
+        <div class="apps-toolbar-action apps-install-action" @click="openAppInstall">
+          <text class="apps-toolbar-label apps-toolbar-label-primary">从文件安装 AMR</text>
+        </div>
+      </div>
+      <scroller class="apps-list" scroll-y="true" show-scrollbar="false">
+        <div v-if="appsLoading" class="apps-empty">正在读取已安装应用…</div>
+        <div v-else-if="appsError" class="apps-empty apps-error">{{ appsError }}</div>
+        <div v-else-if="apps.length === 0" class="apps-empty">没有已安装的应用</div>
+        <div class="app-managed-row" v-for="app in apps" :key="app.appid">
+          <image class="app-managed-icon" src="/assets/icons/package.png" />
+          <div class="app-managed-copy">
+            <text class="app-managed-name">{{ app.name || app.appid }}</text>
+            <text class="app-managed-meta">版本 {{ app.version || '未知' }} · {{ app.appid }}</text>
           </div>
-          <text class="app-card-name">{{ app.name }}</text>
+          <div class="app-managed-actions">
+            <div class="app-action-button app-launch-button" @click="StartManagedApp(app)">
+              <text class="app-action-label app-action-label-primary">启动</text>
+            </div>
+            <div v-if="app.uninstallAllowed" class="app-action-button app-uninstall-button" @click="ConfirmUninstallApp(app)">
+              <text class="app-action-label app-action-label-danger">卸载</text>
+            </div>
+          </div>
         </div>
       </scroller>
     </div>
@@ -354,6 +379,22 @@
           </div>
           <div class="dialog-button dialog-button-primary" @click="InstallLocalAmr">
             <text class="dialog-button-label dialog-button-primary-label">{{ installInfoLoading ? '读取中…' : (isPendingSelfUpdate ? '更新' : '安装') }}</text>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dialog-mask" v-if="showAppUninstallConfirm">
+      <div class="dialog-card">
+        <text class="dialog-title">卸载应用</text>
+        <text class="dialog-description">确认卸载 {{ selectedApp ? (selectedApp.name || selectedApp.appid) : '' }}？此操作无法撤销。</text>
+        <text class="dialog-description" v-if="selectedApp">App ID：{{ selectedApp.appid }}</text>
+        <div class="dialog-actions">
+          <div class="dialog-button" @click="showAppUninstallConfirm = false">
+            <text class="dialog-button-label">取消</text>
+          </div>
+          <div class="dialog-button dialog-button-primary" @click="UninstallManagedApp">
+            <text class="dialog-button-label dialog-button-primary-label">卸载</text>
           </div>
         </div>
       </div>
@@ -524,6 +565,9 @@ export default {
       updateToken: '',
       received: 0,
       files: [],
+      apps: [],
+      appsLoading: false,
+      appsError: '',
       toast: '',
       appVersion: BuildInfo.version || '0.1.0',
       buildBranch: BuildInfo.branch || 'local',
@@ -531,10 +575,6 @@ export default {
       buildDate: BuildInfo.builtAt || '—',
       repoUrl: 'github.com/yizigezi/hyperfile',
       license: 'GPL-3.0',
-      apps: [
-        { name: 'Wi-Fi 共享', icon: '/assets/icons/wifi.png', action: 'share' },
-        { name: 'Readex 书架', icon: '/assets/icons/menu_book.png', action: 'shelf' }
-      ],
       paginationLoading: false,
       showSetupConfirm: false,
       showDiagnostics: false,
@@ -565,6 +605,8 @@ export default {
       pendingInstallInfo: null,
       pendingInstallInfoError: '',
       installInfoLoading: false,
+      showAppUninstallConfirm: false,
+      selectedApp: null,
       showScriptConfirm: false,
       pendingScriptPath: '',
       showScriptResult: false,
@@ -627,6 +669,7 @@ export default {
       this.page = next
       if (next === 'local') this.refreshLocal()
       if (next === 'share') this.refreshShare()
+      if (next === 'apps') this.refreshApps()
     },
     showToast(message) {
       this.toast = message
@@ -757,9 +800,52 @@ export default {
     OpenShelf() {
       $falcon.navTo('shelf')
     },
-    openApp(app) {
-      if (app.action === 'share') this.switchPage('share')
-      else if (app.action === 'shelf') this.OpenShelf()
+    openAppInstall() {
+      this.switchPage('local')
+      this.showToast('选择 AMR 文件，然后点击“安装 AMR 应用”')
+    },
+    async refreshApps() {
+      this.appsLoading = true
+      this.appsError = ''
+      try {
+        const native = await import('hyperfile_local_ops').then((m) => m.default || m)
+        const result = await native.listApps()
+        if (!result || !Array.isArray(result.apps)) throw new Error('应用列表格式无效')
+        this.apps = result.apps
+      } catch (e) {
+        this.apps = []
+        this.appsError = '读取应用列表失败：' + (e && e.message ? e.message : e)
+      } finally {
+        this.appsLoading = false
+      }
+    },
+    async StartManagedApp(app) {
+      if (!app || !app.appid) return
+      try {
+        const native = await import('hyperfile_local_ops').then((m) => m.default || m)
+        const task = await native.startApp(app.appid)
+        this.showTaskResult(native, task.taskId, '启动应用：' + (app.name || app.appid))
+      } catch (e) {
+        this.showToast('启动应用失败：' + (e && e.message ? e.message : e))
+      }
+    },
+    ConfirmUninstallApp(app) {
+      if (!app || !app.appid || !app.uninstallAllowed) return
+      this.selectedApp = app
+      this.showAppUninstallConfirm = true
+    },
+    async UninstallManagedApp() {
+      const app = this.selectedApp
+      this.showAppUninstallConfirm = false
+      if (!app || !app.appid || !app.uninstallAllowed) return
+      try {
+        const native = await import('hyperfile_local_ops').then((m) => m.default || m)
+        const task = await native.uninstallApp(app.appid)
+        await this.showTaskResult(native, task.taskId, '卸载应用：' + (app.name || app.appid))
+        await this.refreshApps()
+      } catch (e) {
+        this.showToast('卸载应用失败：' + (e && e.message ? e.message : e))
+      }
     },
     shellQuote(value) {
       return "'" + String(value).replace(/'/g, "'\\''") + "'"
@@ -1067,7 +1153,7 @@ export default {
         for (let i = 0; i < 600; i++) {
           const result = await native.taskStatus(taskId)
           this.scriptResultText = (result.output || '（无输出）') +
-            (result.running ? '\\n\\n运行中…' : '\\n\\n退出码：' + result.exitCode)
+            (result.running ? '\n\n运行中…' : '\n\n退出码：' + result.exitCode)
           if (!result.running) {
             this.scriptRunning = false
             return
@@ -1075,7 +1161,7 @@ export default {
           await new Promise((resolve) => this.$page.setTimeout(resolve, 500))
         }
         this.scriptRunning = false
-        this.scriptResultText += '\\n\\n等待超时；任务可能仍在运行。'
+        this.scriptResultText += '\n\n等待超时；任务可能仍在运行。'
       } catch (e) {
         this.scriptRunning = false
         this.scriptResultText = '读取任务结果失败：' + (e && e.message ? e.message : e)
