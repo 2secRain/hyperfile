@@ -87,7 +87,7 @@ echo "== Build standalone EPUB file extension JSAPI =="
 "${CC[@]}" -shared -fPIC -O2 -g0 -fvisibility=hidden \
   -I "$INC" -I "$INC/third_party" "$ROOT/native/epub_plugin.c" \
   "$ROOT/native/epub_parser.c" "$ROOT/native/third_party/miniz.c" \
-  "$ROOT/native/third_party/miniz_tdef.c" \
+  "$ROOT/native/third_party/miniz_tdef.c" "$ROOT/native/third_party/miniz_tinfl.c" \
   -pthread -o "$OUT/libjsapi_hyperfile_file_ext_epub.so"
 if [ "$TARGET" = "arm64" ]; then
   cp "$OUT/libjsapi_hyperfile_local_ops.so" "$LIBS/arm64/libjsapi_hyperfile_local_ops.so"
