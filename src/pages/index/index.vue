@@ -9,8 +9,8 @@
         <div :class="(page === 'settings' || page === 'about') ? 'nav-item nav-item-active' : 'nav-item'" @click="switchPage('settings')">
           <text :class="(page === 'settings' || page === 'about') ? 'nav-label nav-label-active' : 'nav-label'">设置</text>
         </div>
-        <div :class="page === 'apps' ? 'nav-item nav-item-active' : 'nav-item'" @click="switchPage('apps')">
-          <text :class="page === 'apps' ? 'nav-label nav-label-active' : 'nav-label'">应用</text>
+        <div :class="(page === 'apps' || page === 'app-manager') ? 'nav-item nav-item-active' : 'nav-item'" @click="switchPage('apps')">
+          <text :class="(page === 'apps' || page === 'app-manager') ? 'nav-label nav-label-active' : 'nav-label'">应用</text>
         </div>
       </div>
       <text class="path-label" v-if="page === 'local'">{{ currentPath }}</text>
@@ -24,6 +24,9 @@
       </div>
       <div class="icon-btn gap-left" v-if="page === 'share'" @click="refreshShare">
         <image class="material-icon" src="/assets/icons/refresh.png" />
+      </div>
+      <div class="icon-btn gap-left" v-if="page === 'app-manager'" @click="switchPage('apps')">
+        <image class="material-icon" src="/assets/icons/arrow_back.png" />
       </div>
     </div>
 
@@ -225,9 +228,20 @@
     </div>
 
     <div class="page-body apps-body" v-else-if="page === 'apps'">
+      <scroller class="apps-shelf" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
+        <div class="app-card" v-for="app in appEntries" :key="app.name" @click="openApp(app)">
+          <div class="app-card-icon-box">
+            <image class="app-card-icon" :src="app.icon" />
+          </div>
+          <text class="app-card-name">{{ app.name }}</text>
+        </div>
+      </scroller>
+    </div>
+
+    <div class="page-body apps-body" v-else-if="page === 'app-manager'">
       <div class="apps-toolbar">
         <div class="apps-heading">
-          <text class="apps-title">已安装应用</text>
+          <text class="apps-title">应用管理</text>
           <text class="apps-subtitle">启动应用，或卸载明确允许卸载的应用</text>
         </div>
         <div class="apps-toolbar-action" @click="refreshApps">
@@ -241,8 +255,8 @@
       <scroller class="apps-list" scroll-y="true" show-scrollbar="false">
         <div v-if="appsLoading" class="apps-empty">正在读取已安装应用…</div>
         <div v-else-if="appsError" class="apps-empty apps-error">{{ appsError }}</div>
-        <div v-else-if="apps.length === 0" class="apps-empty">没有已安装的应用</div>
-        <div class="app-managed-row" v-for="app in apps" :key="app.appid">
+        <div v-else-if="installedApps.length === 0" class="apps-empty">没有已安装的应用</div>
+        <div class="app-managed-row" v-for="app in installedApps" :key="app.appid">
           <image class="app-managed-icon" src="/assets/icons/package.png" />
           <div class="app-managed-copy">
             <text class="app-managed-name">{{ app.name || app.appid }}</text>
@@ -565,7 +579,12 @@ export default {
       updateToken: '',
       received: 0,
       files: [],
-      apps: [],
+      appEntries: [
+        { name: 'Wi-Fi 共享', icon: '/assets/icons/wifi.png', action: 'share' },
+        { name: 'Readex 书架', icon: '/assets/icons/menu_book.png', action: 'shelf' },
+        { name: '应用管理', icon: '/assets/icons/package.png', action: 'app-manager' }
+      ],
+      installedApps: [],
       appsLoading: false,
       appsError: '',
       toast: '',
@@ -669,7 +688,7 @@ export default {
       this.page = next
       if (next === 'local') this.refreshLocal()
       if (next === 'share') this.refreshShare()
-      if (next === 'apps') this.refreshApps()
+      if (next === 'app-manager') this.refreshApps()
     },
     showToast(message) {
       this.toast = message
@@ -800,6 +819,11 @@ export default {
     OpenShelf() {
       $falcon.navTo('shelf')
     },
+    openApp(app) {
+      if (app.action === 'share') this.switchPage('share')
+      else if (app.action === 'shelf') this.OpenShelf()
+      else if (app.action === 'app-manager') this.switchPage('app-manager')
+    },
     openAppInstall() {
       this.switchPage('local')
       this.showToast('选择 AMR 文件，然后点击“安装 AMR 应用”')
@@ -811,9 +835,9 @@ export default {
         const native = await import('hyperfile_local_ops').then((m) => m.default || m)
         const result = await native.listApps()
         if (!result || !Array.isArray(result.apps)) throw new Error('应用列表格式无效')
-        this.apps = result.apps
+        this.installedApps = result.apps
       } catch (e) {
-        this.apps = []
+        this.installedApps = []
         this.appsError = '读取应用列表失败：' + (e && e.message ? e.message : e)
       } finally {
         this.appsLoading = false
