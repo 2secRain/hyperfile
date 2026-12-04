@@ -1,41 +1,44 @@
 <template>
-  <div class="image-viewer-page">
-    <div class="image-viewer-toolbar">
-      <div class="viewer-button" @click="goBack">
-        <image class="viewer-icon" src="/assets/icons/arrow_back.png" width="28" height="28" />
+  <div class="reader-page" :style="{flexDirection: 'row'}">
+    <div class="left-rail">
+      <div class="rail-button back-button" @click="goBack">
+        <image class="material-icon" src="/assets/icons/arrow_back.png" />
       </div>
-      <div class="image-viewer-title">
-        <text class="image-title">{{ fileName || '图片查看' }}</text>
-        <text class="image-zoom-label">{{ Math.round(zoom * 100) }}%</text>
-      </div>
-      <div class="zoom-controls">
-        <div class="zoom-button" @click="changeZoom(-0.25)">
-          <image class="zoom-icon" src="/assets/icons/remove.png" width="26" height="26" />
-        </div>
-        <div class="zoom-button zoom-reset-button" @click="resetZoom">
-          <text class="zoom-reset-label">适配</text>
-        </div>
-        <div class="zoom-button" @click="changeZoom(0.25)">
-          <image class="zoom-icon" src="/assets/icons/add.png" width="26" height="26" />
-        </div>
-      </div>
+      <text class="rail-progress image-name">{{ fileName || '图片查看' }}</text>
+      <text class="rail-progress image-zoom-label">{{ Math.round(zoom * 100) }}%</text>
     </div>
-    <text v-if="loading" class="image-status">正在读取图片…</text>
-    <scroller v-else-if="!error" class="image-scroll-area" scroll-x="true" scroll-y="true" show-scrollbar="false">
-      <div class="image-canvas">
-        <image
-          class="image-content"
-          :src="imageSource"
-          width="100%"
-          height="100%"
-          :style="{width: scalePercent, height: scalePercent}"
-          mode="aspectFit"
-        />
+
+    <div class="center-content">
+      <div v-if="loading" class="viewer-message">
+        <text>正在读取图片…</text>
       </div>
-    </scroller>
-    <div v-else class="image-error">
-      <text class="image-error-title">无法打开图片</text>
-      <text class="image-error-message">{{ error }}</text>
+      <div v-else-if="error" class="viewer-message image-error">
+        <text class="image-error-title">无法打开图片</text>
+        <text class="image-error-message">{{ error }}</text>
+      </div>
+      <scroller v-else class="reader-scroll-area image-scroll-area" scroll-x="true" scroll-y="true" show-scrollbar="false">
+        <div class="image-canvas" :style="{width: scalePercent, height: scalePercent}">
+          <image
+            class="image-content"
+            :src="imageSource"
+            width="100%"
+            height="100%"
+            mode="aspectFit"
+          />
+        </div>
+      </scroller>
+    </div>
+
+    <div class="right-rail">
+      <div class="rail-button" @click="changeZoom(-0.25)">
+        <image class="material-icon" src="/assets/icons/remove.png" />
+      </div>
+      <div class="rail-button rail-button-accent" @click="resetZoom">
+        <text class="image-reset-label">适配</text>
+      </div>
+      <div class="rail-button" @click="changeZoom(0.25)">
+        <image class="material-icon" src="/assets/icons/add.png" />
+      </div>
     </div>
   </div>
 </template>
@@ -156,23 +159,12 @@ export default {
 <style lang="less">
 @import '../../styles/material.less';
 
-.image-viewer-page { width: 100%; height: 100%; display: flex; flex-direction: column; background-color: #111827; }
-.image-viewer-toolbar { width: 100%; height: 58px; min-height: 58px; display: flex; flex-direction: row; align-items: center; padding-left: 8px; padding-right: 10px; background-color: #1f2937; }
-.viewer-button { width: 48px; height: 46px; min-width: 48px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background-color: #374151; }
-.viewer-icon { width: 28px; height: 28px; }
-.image-viewer-title { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding-left: 10px; }
-.image-title { color: #f9fafb; font-size: 17px; font-weight: bold; }
-.image-zoom-label { margin-top: 3px; color: #9ca3af; font-size: 13px; }
-.zoom-controls { display: flex; flex-direction: row; align-items: center; }
-.zoom-button { width: 46px; height: 44px; display: flex; align-items: center; justify-content: center; margin-left: 5px; border-radius: 8px; background-color: #374151; }
-.zoom-reset-button { width: 58px; }
-.zoom-icon { width: 26px; height: 26px; }
-.zoom-reset-label { color: #f9fafb; font-size: 15px; }
-.image-status { flex: 1; align-items: center; justify-content: center; color: #d1d5db; font-size: 17px; }
-.image-scroll-area { flex: 1; width: 100%; min-height: 0; background-color: #111827; }
-.image-canvas { width: 100%; height: 100%; min-width: 100%; min-height: 100%; display: flex; align-items: center; justify-content: center; }
-.image-content { width: 100%; height: 100%; }
-.image-error { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
-.image-error-title { margin-bottom: 10px; color: #fecaca; font-size: 20px; font-weight: bold; }
-.image-error-message { color: #d1d5db; font-size: 15px; }
+.image-name { width: 60px; max-height: 72px; overflow: hidden; text-overflow: ellipsis; }
+.image-zoom-label { color: @primary; font-weight: bold; }
+.image-canvas { width: 624px; height: 230px; min-width: 624px; min-height: 230px; align-items: center; justify-content: center; }
+.image-content { width: 100%; height: 100%; object-fit: contain; }
+.image-error { align-items: center; justify-content: center; }
+.image-error-title { color: @error; font-size: 18px; font-weight: bold; }
+.image-error-message { color: @on-surface-variant; font-size: 14px; margin-top: 8px; text-align: center; }
+.image-reset-label { color: @on-primary-container; font-size: 13px; font-weight: bold; }
 </style>
