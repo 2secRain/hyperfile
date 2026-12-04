@@ -28,6 +28,12 @@
       <div class="icon-btn gap-left" v-if="page === 'app-manager'" @click="switchPage('apps')">
         <image class="material-icon" src="/assets/icons/arrow_back.png" />
       </div>
+      <div class="icon-btn gap-left" v-if="page === 'app-manager'" @click="refreshApps">
+        <image class="material-icon" src="/assets/icons/refresh.png" />
+      </div>
+      <div class="icon-btn gap-left" v-if="page === 'app-manager'" @click="openAppInstall">
+        <image class="material-icon" src="/assets/icons/add.png" />
+      </div>
     </div>
 
     <!-- 本地文件：readex-nt 横向卡片书架 -->
@@ -243,85 +249,81 @@
     </div>
 
     <div class="page-body apps-body" v-else-if="page === 'apps'">
-      <div class="local-browser">
+      <scroller class="apps-shelf" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
+        <div class="app-card" v-for="app in appEntries" :key="app.action" @click="openApp(app)">
+          <div class="app-card-icon-box">
+            <image class="app-card-icon" :src="app.icon" />
+          </div>
+          <text class="app-card-name">{{ app.name }}</text>
+        </div>
+      </scroller>
+    </div>
+
+    <div class="page-body apps-body app-manager-body" v-else-if="page === 'app-manager'">
+      <div v-if="appsLoading" class="local-status">
+        <text class="empty-text">正在读取已安装应用…</text>
+      </div>
+      <div v-else-if="appsError" class="local-status">
+        <text class="error-text">{{ appsError }}</text>
+      </div>
+      <div v-else class="local-browser">
         <scroller class="local-shelf" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
-          <div :class="appEntryCardClass(app)" v-for="app in appEntries" :key="app.action" @click="selectAppEntry(app)">
+          <div :class="managedAppCardClass(app)" v-for="app in appManagerEntries" :key="managedEntryKey(app)" @click="selectManagedEntry(app)">
             <div class="local-card-cover">
-              <image class="local-card-icon" :src="app.icon" />
+              <image class="local-card-icon" :src="managedEntryIcon(app)" />
             </div>
             <div class="local-card-name-viewport">
-              <text class="local-card-name">{{ app.name }}</text>
+              <text class="local-card-name">{{ app.name || app.appid }}</text>
             </div>
-            <text class="local-card-meta">{{ app.subtitle }}</text>
+            <text class="local-card-meta">{{ managedEntryMeta(app) }}</text>
           </div>
         </scroller>
-        <div v-if="selectedAppEntry" class="file-detail-panel">
+        <div v-if="selectedManagedApp" class="file-detail-panel">
           <div class="file-detail-heading">
-            <text class="file-detail-name">{{ selectedAppEntry.name }}</text>
-            <text class="file-detail-kind">快捷方式</text>
+            <text class="file-detail-name">{{ selectedManagedApp.name || selectedManagedApp.appid }}</text>
+            <text class="file-detail-kind">{{ selectedManagedApp.action === 'miniapp-directory' ? '文件夹' : '应用' }}</text>
           </div>
           <div class="file-detail-tabs">
-            <div :class="appDetailTab === 'open' ? 'file-detail-tab file-detail-tab-active' : 'file-detail-tab'" @click="appDetailTab = 'open'">
-              <text :class="appDetailTab === 'open' ? 'file-detail-tab-active-label' : 'file-detail-tab-label'">打开</text>
+            <div :class="appManagerDetailTab === 'start' ? 'file-detail-tab file-detail-tab-active' : 'file-detail-tab'" @click="appManagerDetailTab = 'start'">
+              <text :class="appManagerDetailTab === 'start' ? 'file-detail-tab-active-label' : 'file-detail-tab-label'">启动</text>
             </div>
-            <div :class="appDetailTab === 'properties' ? 'file-detail-tab file-detail-tab-active' : 'file-detail-tab'" @click="appDetailTab = 'properties'">
-              <text :class="appDetailTab === 'properties' ? 'file-detail-tab-active-label' : 'file-detail-tab-label'">属性</text>
+            <div :class="appManagerDetailTab === 'properties' ? 'file-detail-tab file-detail-tab-active' : 'file-detail-tab'" @click="appManagerDetailTab = 'properties'">
+              <text :class="appManagerDetailTab === 'properties' ? 'file-detail-tab-active-label' : 'file-detail-tab-label'">属性</text>
+            </div>
+            <div :class="appManagerDetailTab === 'operations' ? 'file-detail-tab file-detail-tab-active' : 'file-detail-tab'" @click="appManagerDetailTab = 'operations'">
+              <text :class="appManagerDetailTab === 'operations' ? 'file-detail-tab-active-label' : 'file-detail-tab-label'">操作</text>
             </div>
           </div>
           <scroller class="file-detail-scroll" scroll-y="true" show-scrollbar="false">
-            <div v-if="appDetailTab === 'open'" class="file-open-list">
-              <div class="file-open-row" @click="activateAppEntry(selectedAppEntry)">
-                <image class="file-open-icon" :src="selectedAppEntry.icon" />
-                <text class="file-open-label">{{ appEntryActionLabel(selectedAppEntry) }}</text>
+            <div v-if="appManagerDetailTab === 'start'" class="file-open-list">
+              <div v-if="selectedManagedApp.action === 'miniapp-directory'" class="file-open-row" @click="openMiniAppDirectory">
+                <image class="file-open-icon" src="/assets/icons/folder_open.png" />
+                <text class="file-open-label">打开 MiniApp 文件目录</text>
+              </div>
+              <div v-else class="file-open-row" @click="StartManagedApp(selectedManagedApp)">
+                <image class="file-open-icon" :src="managedEntryIcon(selectedManagedApp)" />
+                <text class="file-open-label">{{ selectedManagedApp.action === 'hypermail' ? '启动 HyperMail' : '启动应用' }}</text>
               </div>
             </div>
-            <div v-else class="file-properties">
-              <text class="file-property-label">说明</text>
-              <text class="file-property-value">{{ selectedAppEntry.description }}</text>
-              <text class="file-property-label" v-if="selectedAppEntry.appid">App ID</text>
-              <text class="file-property-value" v-if="selectedAppEntry.appid">{{ selectedAppEntry.appid }}</text>
-              <text class="file-property-label" v-if="selectedAppEntry.path">目录</text>
-              <text class="file-property-value" v-if="selectedAppEntry.path">{{ selectedAppEntry.path }}</text>
+            <div v-else-if="appManagerDetailTab === 'properties'" class="file-properties">
+              <text class="file-property-label">{{ selectedManagedApp.action === 'miniapp-directory' ? '目录' : '名称' }}</text>
+              <text class="file-property-value">{{ selectedManagedApp.action === 'miniapp-directory' ? selectedManagedApp.path : (selectedManagedApp.name || selectedManagedApp.appid) }}</text>
+              <text class="file-property-label" v-if="selectedManagedApp.appid">App ID</text>
+              <text class="file-property-value" v-if="selectedManagedApp.appid">{{ selectedManagedApp.appid }}</text>
+              <text class="file-property-label" v-if="selectedManagedApp.action !== 'miniapp-directory'">版本</text>
+              <text class="file-property-value" v-if="selectedManagedApp.action !== 'miniapp-directory'">{{ selectedManagedApp.version || '未知' }}</text>
+            </div>
+            <div v-else class="file-operation-list">
+              <div class="file-operation-row">
+                <div v-if="selectedManagedApp.uninstallAllowed" class="file-operation-button file-operation-button-danger" @click="ConfirmUninstallApp(selectedManagedApp)">
+                  <text class="file-operation-danger-label">卸载应用</text>
+                </div>
+                <text v-else class="file-detail-hint">{{ selectedManagedApp.action === 'miniapp-directory' ? '此目录没有可执行的操作。' : '此应用未声明允许卸载。' }}</text>
+              </div>
             </div>
           </scroller>
         </div>
       </div>
-    </div>
-
-    <div class="page-body apps-body" v-else-if="page === 'app-manager'">
-      <div class="apps-toolbar">
-        <div class="apps-heading">
-          <text class="apps-title">应用管理</text>
-          <text class="apps-subtitle">启动应用，或卸载明确允许卸载的应用</text>
-        </div>
-        <div class="apps-toolbar-action" @click="refreshApps">
-          <image class="material-icon" src="/assets/icons/refresh.png" />
-          <text class="apps-toolbar-label">刷新</text>
-        </div>
-        <div class="apps-toolbar-action apps-install-action" @click="openAppInstall">
-          <text class="apps-toolbar-label apps-toolbar-label-primary">从文件安装 AMR</text>
-        </div>
-      </div>
-      <scroller class="apps-list" scroll-y="true" show-scrollbar="false">
-        <div v-if="appsLoading" class="apps-empty">正在读取已安装应用…</div>
-        <div v-else-if="appsError" class="apps-empty apps-error">{{ appsError }}</div>
-        <div v-else-if="installedApps.length === 0" class="apps-empty">没有已安装的应用</div>
-        <div class="app-managed-row" v-for="app in installedApps" :key="app.appid">
-          <image class="app-managed-icon" src="/assets/icons/package.png" />
-          <div class="app-managed-copy">
-            <text class="app-managed-name">{{ app.name || app.appid }}</text>
-            <text class="app-managed-meta">版本 {{ app.version || '未知' }} · {{ app.appid }}</text>
-          </div>
-          <div class="app-managed-actions">
-            <div class="app-action-button app-launch-button" @click="StartManagedApp(app)">
-              <text class="app-action-label app-action-label-primary">启动</text>
-            </div>
-            <div v-if="app.uninstallAllowed" class="app-action-button app-uninstall-button" @click="ConfirmUninstallApp(app)">
-              <text class="app-action-label app-action-label-danger">卸载</text>
-            </div>
-          </div>
-        </div>
-      </scroller>
     </div>
 
     <div class="page-body about-body" v-else-if="page === 'about'">
@@ -632,15 +634,13 @@ export default {
       received: 0,
       files: [],
       appEntries: [
-        { name: 'Wi-Fi 共享', subtitle: '文件传输', description: '启动局域网文件共享服务。', icon: '/assets/icons/wifi.png', action: 'share' },
-        { name: 'Readex 书架', subtitle: '书籍阅读', description: '打开 Readex 书架。', icon: '/assets/icons/menu_book.png', action: 'shelf' },
-        { name: 'HyperMail', subtitle: '邮件', description: '启动 HyperMail。', icon: '/assets/icons/apps.png', action: 'hypermail', appid: HYPERMAIL_APP_ID },
-        { name: 'MiniApp 文件目录', subtitle: '已安装应用文件', description: '浏览 MiniApp 应用包目录。', icon: '/assets/icons/folder_open.png', action: 'miniapp-directory', path: MINIAPP_PACKAGE_DIR },
-        { name: '应用管理', subtitle: '已安装应用', description: '启动或卸载设备上已安装的应用。', icon: '/assets/icons/package.png', action: 'app-manager' }
+        { name: 'Wi-Fi 共享', icon: '/assets/icons/wifi.png', action: 'share' },
+        { name: 'Readex 书架', icon: '/assets/icons/menu_book.png', action: 'shelf' },
+        { name: '应用管理', icon: '/assets/icons/package.png', action: 'app-manager' }
       ],
-      selectedAppEntry: null,
-      appDetailTab: 'open',
       installedApps: [],
+      selectedManagedApp: null,
+      appManagerDetailTab: 'start',
       appsLoading: false,
       appsError: '',
       toast: '',
@@ -702,6 +702,18 @@ export default {
     isPendingSelfUpdate() {
       return !!this.pendingInstallInfo &&
         this.pendingInstallInfo.appid === HYPERFILE_APP_ID
+    },
+    appManagerEntries() {
+      const apps = this.installedApps || []
+      const mail = apps.find(app => app.appid === HYPERMAIL_APP_ID)
+      const hypermail = mail
+        ? Object.assign({}, mail, { name: 'HyperMail', action: 'hypermail' })
+        : { name: 'HyperMail', appid: HYPERMAIL_APP_ID, action: 'hypermail', uninstallAllowed: false }
+      const entries = [
+        hypermail,
+        { name: 'MiniApp 文件目录', action: 'miniapp-directory', path: MINIAPP_PACKAGE_DIR }
+      ]
+      return entries.concat(apps.filter(app => app.appid !== HYPERMAIL_APP_ID))
     }
   },
   methods: {
@@ -875,34 +887,11 @@ export default {
     OpenShelf() {
       $falcon.navTo('shelf')
     },
-    selectAppEntry(app) {
-      if (this.selectedAppEntry && this.selectedAppEntry.action === app.action) {
-        this.selectedAppEntry = null
-        return
-      }
-      this.selectedAppEntry = app
-      this.appDetailTab = 'open'
-    },
-    appEntryCardClass(app) {
-      return this.selectedAppEntry && this.selectedAppEntry.action === app.action
-        ? 'local-file-card local-file-card-selected'
-        : 'local-file-card'
-    },
-    appEntryActionLabel(app) {
-      if (app.action === 'share') return '打开 Wi-Fi 共享'
-      if (app.action === 'shelf') return '打开书架'
-      if (app.action === 'app-manager') return '打开应用管理'
-      if (app.action === 'miniapp-directory') return '打开 MiniApp 文件目录'
-      if (app.action === 'hypermail') return '启动 HyperMail'
-      return '打开'
-    },
-    activateAppEntry(app) {
+    openApp(app) {
       if (!app) return
       if (app.action === 'share') this.switchPage('share')
       else if (app.action === 'shelf') this.OpenShelf()
       else if (app.action === 'app-manager') this.switchPage('app-manager')
-      else if (app.action === 'miniapp-directory') this.openMiniAppDirectory()
-      else if (app.action === 'hypermail') this.StartManagedApp(app)
     },
     openMiniAppDirectory() {
       this.currentPath = MINIAPP_PACKAGE_DIR
@@ -915,16 +904,49 @@ export default {
       this.switchPage('local')
       this.showToast('选择 AMR 文件，然后点击“安装 AMR 应用”')
     },
+    managedEntryKey(app) {
+      return app.action === 'miniapp-directory' ? app.action : app.appid
+    },
+    managedAppCardClass(app) {
+      return this.selectedManagedApp && this.managedEntryKey(this.selectedManagedApp) === this.managedEntryKey(app)
+        ? 'local-file-card local-file-card-selected'
+        : 'local-file-card'
+    },
+    managedEntryIcon(app) {
+      if (app.action === 'miniapp-directory') return '/assets/icons/folder_open.png'
+      if (app.action === 'hypermail') return '/assets/icons/apps.png'
+      return '/assets/icons/package.png'
+    },
+    managedEntryMeta(app) {
+      if (app.action === 'miniapp-directory') return 'MiniApp 包目录'
+      if (app.action === 'hypermail') return 'HyperMail 快捷方式'
+      return '版本 ' + (app.version || '未知')
+    },
+    selectManagedEntry(app) {
+      if (this.selectedManagedApp && this.managedEntryKey(this.selectedManagedApp) === this.managedEntryKey(app)) {
+        this.selectedManagedApp = null
+        return
+      }
+      this.selectedManagedApp = app
+      this.appManagerDetailTab = 'start'
+    },
     async refreshApps() {
       this.appsLoading = true
       this.appsError = ''
+      const selectedKey = this.selectedManagedApp
+        ? this.managedEntryKey(this.selectedManagedApp)
+        : null
       try {
         const native = await import('hyperfile_local_ops').then((m) => m.default || m)
         const result = await native.listApps()
         if (!result || !Array.isArray(result.apps)) throw new Error('应用列表格式无效')
         this.installedApps = result.apps
+        if (selectedKey) {
+          this.selectedManagedApp = this.appManagerEntries.find(app => this.managedEntryKey(app) === selectedKey) || null
+        }
       } catch (e) {
         this.installedApps = []
+        this.selectedManagedApp = null
         this.appsError = '读取应用列表失败：' + (e && e.message ? e.message : e)
       } finally {
         this.appsLoading = false
