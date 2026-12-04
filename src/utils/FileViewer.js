@@ -33,6 +33,77 @@ export function decodeBase64(value) {
   return bytes
 }
 
+export function encodeBase64(bytes) {
+  let encoded = ''
+  for (let i = 0; i < bytes.length; i += 3) {
+    const first = bytes[i] & 255
+    const hasSecond = i + 1 < bytes.length
+    const hasThird = i + 2 < bytes.length
+    const second = hasSecond ? bytes[i + 1] & 255 : 0
+    const third = hasThird ? bytes[i + 2] & 255 : 0
+    encoded += BASE64_CHARS.charAt(first >> 2)
+      + BASE64_CHARS.charAt(((first & 3) << 4) | (second >> 4))
+      + (hasSecond ? BASE64_CHARS.charAt(((second & 15) << 2) | (third >> 6)) : '=')
+      + (hasThird ? BASE64_CHARS.charAt(third & 63) : '=')
+  }
+  return encoded
+}
+
+function encodeUtf8(value) {
+  const text = String(value)
+  const bytes = []
+  for (let i = 0; i < text.length; i++) {
+    let code = text.charCodeAt(i)
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        code = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00)
+        i++
+      } else {
+        code = 0xfffd
+      }
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      code = 0xfffd
+    }
+
+    if (code < 0x80) bytes.push(code)
+    else if (code < 0x800) {
+      bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f))
+    } else if (code < 0x10000) {
+      bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f))
+    } else {
+      bytes.push(
+        0xf0 | (code >> 18),
+        0x80 | ((code >> 12) & 0x3f),
+        0x80 | ((code >> 6) & 0x3f),
+        0x80 | (code & 0x3f)
+      )
+    }
+  }
+  return bytes
+}
+
+export function normalizeFileBytes(value) {
+  if (typeof value === 'string') return encodeUtf8(value)
+  if (value == null) return []
+  if (typeof ArrayBuffer !== 'undefined' && value instanceof ArrayBuffer) {
+    return Array.prototype.slice.call(new Uint8Array(value))
+  }
+  if (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView
+    && ArrayBuffer.isView(value)) {
+    return Array.prototype.slice.call(
+      new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+    )
+  }
+  if (Array.isArray(value)) return value.map(byte => Number(byte) & 255)
+  if (value.data !== undefined) return normalizeFileBytes(value.data)
+  if (typeof value.toString === 'function') {
+    const text = value.toString('utf8')
+    if (typeof text === 'string' && text !== '[object Object]') return encodeUtf8(text)
+  }
+  throw new Error('文件读取结果格式不受支持')
+}
+
 export function decodeUtf8(bytes) {
   let output = ''
   for (let i = 0; i < bytes.length;) {

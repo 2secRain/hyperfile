@@ -1,3 +1,5 @@
+import globalModule from 'global'
+
 let managerPromise = null
 let activeSession = null
 
@@ -39,20 +41,25 @@ export function normalizeTextEditResult(input) {
   return parseResult(input)
 }
 
+export function createGlobalManager(module) {
+  const Global = module && module.Global
+  if (typeof Global !== 'function') {
+    throw new Error('当前 Falcon 运行时未提供 Global 输入法接口')
+  }
+  const instance = new Global()
+  if (typeof instance.startTextEdit !== 'function'
+    || typeof instance.closeTextEdit !== 'function'
+    || !instance.textEditFinished
+    || typeof instance.textEditFinished.on !== 'function'
+    || typeof instance.textEditFinished.off !== 'function') {
+    throw new Error('当前 Falcon Global 实例未提供完整的文本输入法接口')
+  }
+  return instance
+}
+
 async function getManager() {
   if (!managerPromise) {
-    managerPromise = import('global').then(module => {
-      const Global = module.default || module.Global || module
-      const manager = typeof Global === 'function' ? new Global() : Global
-      if (!manager || typeof manager.startTextEdit !== 'function'
-        || typeof manager.closeTextEdit !== 'function'
-        || !manager.textEditFinished
-        || typeof manager.textEditFinished.on !== 'function'
-        || typeof manager.textEditFinished.off !== 'function') {
-        throw new Error('当前 Falcon 运行时未提供完整的文本输入法接口')
-      }
-      return manager
-    }).catch(error => {
+    managerPromise = Promise.resolve().then(() => createGlobalManager(globalModule)).catch(error => {
       managerPromise = null
       throw error
     })

@@ -20,11 +20,12 @@
         </div>
       </div>
     </div>
-    <scroller v-if="!error" class="image-scroll-area" scroll-x="true" scroll-y="true" show-scrollbar="false">
+    <text v-if="loading" class="image-status">正在读取图片…</text>
+    <scroller v-else-if="!error" class="image-scroll-area" scroll-x="true" scroll-y="true" show-scrollbar="false">
       <div class="image-canvas">
         <image
           class="image-content"
-          :src="filePath"
+          :src="imageSource"
           width="100%"
           height="100%"
           :style="{width: scalePercent, height: scalePercent}"
@@ -40,7 +41,34 @@
 </template>
 
 <script>
-import { scaleImagePercent } from '../../utils/FileViewer.js'
+import { fs } from '../../utils/FileSystem/FileSystem.js'
+import { encodeBase64, normalizeFileBytes, scaleImagePercent } from '../../utils/FileViewer.js'
+
+const IMAGE_MIME_TYPES = {
+  JPG: 'image/jpeg',
+  JPEG: 'image/jpeg',
+  PNG: 'image/png',
+  GIF: 'image/gif',
+  WEBP: 'image/webp',
+  BMP: 'image/bmp'
+}
+
+function isDirectory(stat) {
+  if (!stat) return false
+  if (typeof stat.isDirectory === 'function') return stat.isDirectory()
+  return stat.isDirectory === true
+}
+
+function imageBytes(content) {
+  if (typeof ArrayBuffer !== 'undefined' && content instanceof ArrayBuffer) {
+    return new Uint8Array(content)
+  }
+  if (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView
+    && ArrayBuffer.isView(content)) {
+    return new Uint8Array(content.buffer, content.byteOffset, content.byteLength)
+  }
+  return normalizeFileBytes(content)
+}
 
 export default {
   name: 'image-viewer',
@@ -48,8 +76,11 @@ export default {
     return {
       filePath: '',
       fileName: '',
+      imageSource: '',
       zoom: 1,
-      error: ''
+      error: '',
+      loading: false,
+      loadGeneration: 0
     }
   },
   computed: {
@@ -67,16 +98,46 @@ export default {
     onNewOptions(options) {
       this.loadTarget(options)
     },
-    loadTarget(options) {
+    onUnload() {
+      this.loadGeneration++
+    },
+    async loadTarget(options) {
       const target = options || (this.$page && this.$page.options) || {}
       if (!target.path) {
         this.error = '文件路径无效'
         return
       }
-      this.filePath = String(target.path)
+      const generation = ++this.loadGeneration
+      const path = String(target.path)
+      const extension = path.split('.').pop().toUpperCase()
+      this.filePath = path
       this.fileName = String(target.name || target.path)
+      this.imageSource = ''
       this.error = ''
       this.zoom = 1
+      this.loading = true
+      try {
+        const stat = await fs.stat(path)
+        if (generation !== this.loadGeneration) return
+        if (isDirectory(stat)) throw new Error('目标路径是文件夹')
+        const content = await fs.readFile(path)
+        if (generation !== this.loadGeneration) return
+        if (typeof content === 'string') {
+          if (!content.length) throw new Error('图片文件为空')
+          this.imageSource = path
+        } else {
+          const bytes = imageBytes(content)
+          if (!bytes.length) throw new Error('图片文件为空')
+          const mime = IMAGE_MIME_TYPES[extension] || 'application/octet-stream'
+          this.imageSource = 'data:' + mime + ';base64,' + encodeBase64(bytes)
+        }
+      } catch (e) {
+        if (generation === this.loadGeneration) {
+          this.error = e && e.message ? e.message : String(e)
+        }
+      } finally {
+        if (generation === this.loadGeneration) this.loading = false
+      }
     },
     changeZoom(delta) {
       const next = Math.max(0.5, Math.min(3, this.zoom + delta))
@@ -107,6 +168,7 @@ export default {
 .zoom-reset-button { width: 58px; }
 .zoom-icon { width: 26px; height: 26px; }
 .zoom-reset-label { color: #f9fafb; font-size: 15px; }
+.image-status { flex: 1; align-items: center; justify-content: center; color: #d1d5db; font-size: 17px; }
 .image-scroll-area { flex: 1; width: 100%; min-height: 0; background-color: #111827; }
 .image-canvas { width: 100%; height: 100%; min-width: 100%; min-height: 100%; display: flex; align-items: center; justify-content: center; }
 .image-content { width: 100%; height: 100%; }

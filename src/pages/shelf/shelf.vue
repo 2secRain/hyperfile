@@ -32,19 +32,23 @@
       </scroller>
 
       <div v-if="selectedBook" class="shelf-detail-panel">
-        <text class="shelf-detail-title">{{ selectedBook.name }}</text>
-        <text class="shelf-detail-meta">{{ selectedBook.format || 'TXT' }} · {{ selectedBook.pageCount }} 页</text>
-        <text class="shelf-detail-meta">阅读进度 {{ percentOf(selectedBook) }}%</text>
-        <text class="shelf-detail-path">{{ selectedBook.path }}</text>
+        <scroller class="shelf-detail-scroll" scroll-y="true" show-scrollbar="false">
+          <text class="shelf-detail-title">{{ selectedBook.name }}</text>
+          <text class="shelf-detail-meta">{{ selectedBook.format || 'TXT' }} · {{ selectedBook.pageCount }} 页</text>
+          <text class="shelf-detail-meta">阅读进度 {{ percentOf(selectedBook) }}%</text>
+          <text class="shelf-detail-path">{{ selectedBook.path }}</text>
+        </scroller>
         <div class="shelf-detail-actions">
           <div class="shelf-detail-button shelf-detail-button-primary" @click="openBook(selectedBook)">
             <text class="shelf-detail-button-label shelf-detail-button-primary-label">开始阅读</text>
           </div>
-          <div class="shelf-detail-button" @click="openBookSettings(selectedBook)">
-            <text class="shelf-detail-button-label">书籍设置</text>
-          </div>
-          <div class="shelf-detail-button shelf-detail-button-danger" @click="askRemove(selectedBook)">
-            <text class="shelf-detail-button-label shelf-detail-button-danger-label">删除</text>
+          <div class="shelf-detail-secondary-actions">
+            <div class="shelf-detail-button shelf-detail-button-secondary" @click="openBookSettings(selectedBook)">
+              <text class="shelf-detail-button-label">书籍设置</text>
+            </div>
+            <div class="shelf-detail-button shelf-detail-button-secondary shelf-detail-button-danger" @click="askRemove(selectedBook)">
+              <text class="shelf-detail-button-label shelf-detail-button-danger-label">删除</text>
+            </div>
           </div>
         </div>
       </div>

@@ -62,10 +62,9 @@
 </template>
 
 <script>
-import { execShell } from '../../utils/FileSystem/FileSystem.js'
+import { fs } from '../../utils/FileSystem/FileSystem.js'
 import {
   MAX_PREVIEW_BYTES,
-  decodeBase64,
   decodeUtf8,
   flattenTree,
   isLikelyBinary,
@@ -73,21 +72,10 @@ import {
   limitPreviewBytes,
   makeHexPreview,
   makeSourceRows,
+  normalizeFileBytes,
   parseJsonTree,
   parseXmlTree
 } from '../../utils/FileViewer.js'
-
-function shellQuote(value) {
-  return "'" + String(value).replace(/'/g, "'\\''") + "'"
-}
-
-async function readPrefix(path, limit) {
-  const quoted = shellQuote(path)
-  const command = 'if [ -r ' + quoted + ' ]; then head -c ' + (limit + 1)
-    + ' -- ' + quoted + ' 2>/dev/null | base64; else exit 1; fi'
-  const encoded = await execShell(command)
-  return decodeBase64(encoded)
-}
 
 export default {
   name: 'file-text',
@@ -164,10 +152,12 @@ export default {
       this.expandedIds = []
       this.mode = 'source'
       try {
-        const bytes = await readPrefix(this.filePath, MAX_PREVIEW_BYTES)
+        const content = await fs.readFile(this.filePath)
+        const bytes = normalizeFileBytes(content)
         if (generation !== this.loadGeneration) return
         const bounded = limitPreviewBytes(bytes)
-        const wasTruncated = bounded.truncated || this.fileSize > MAX_PREVIEW_BYTES
+        this.fileSize = bytes.length
+        const wasTruncated = bounded.truncated
         const previewBytes = bounded.bytes
         this.binary = isLikelyBinary(previewBytes)
         if (this.binary) {

@@ -1351,7 +1351,14 @@
   flex-direction: column;
 }
 
+.shelf-detail-scroll {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+}
+
 .shelf-detail-title {
+  width: 100%;
   color: @on-surface;
   font-size: 16px;
   font-weight: bold;
@@ -1375,6 +1382,7 @@
 .shelf-detail-actions {
   width: 100%;
   margin-top: 8px;
+  flex-shrink: 0;
   flex-direction: column;
 }
 
@@ -1389,7 +1397,19 @@
 }
 
 .shelf-detail-button-primary {
+  height: 42px;
   background-color: @primary;
+}
+
+.shelf-detail-secondary-actions {
+  width: 100%;
+  flex-direction: row;
+}
+
+.shelf-detail-button-secondary {
+  width: 0;
+  flex: 1;
+  height: 38px;
 }
 
 .shelf-detail-button-danger {

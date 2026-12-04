@@ -7,6 +7,7 @@ const FileViewer = await import('data:text/javascript;base64,' + Buffer.from(sou
 const {
   decodeBase64,
   decodeUtf8,
+  encodeBase64,
   flattenTree,
   highlightSource,
   isLikelyBinary,
@@ -14,6 +15,7 @@ const {
   limitPreviewBytes,
   makeHexPreview,
   makeSourceRows,
+  normalizeFileBytes,
   parseJsonTree,
   parseXmlTree,
   scaleImagePercent
@@ -22,6 +24,14 @@ const {
 test('decodes wrapped base64 and UTF-8 without losing multibyte characters', () => {
   const bytes = decodeBase64('5L2g\n5aW9')
   assert.equal(decodeUtf8(bytes), '你好')
+})
+
+test('normalizes fs text and binary results without losing UTF-8 data', () => {
+  const text = '你好 🌱'
+  assert.equal(decodeUtf8(normalizeFileBytes(text)), text)
+  const bytes = [0, 1, 2, 127, 128, 254, 255]
+  assert.deepEqual(decodeBase64(encodeBase64(bytes)), bytes)
+  assert.deepEqual(normalizeFileBytes(Uint8Array.from(bytes)), bytes)
 })
 
 test('classifies binary data and renders a bounded hexadecimal preview', () => {
