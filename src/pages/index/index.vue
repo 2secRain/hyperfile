@@ -34,15 +34,82 @@
         <text v-else-if="localError" class="error-text">{{ localError }}</text>
         <text v-else class="empty-text">此目录为空</text>
       </div>
-      <scroller v-else class="local-shelf" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
-        <div class="local-file-card" v-for="entry in entries" :key="entry.path" @click="openLocalEntry(entry)">
-          <div :class="entry.isDirectory ? 'local-card-folder' : 'local-card-cover'">
-            <image class="local-card-icon" :src="iconFor(entry)" />
+      <div v-else class="local-browser">
+        <scroller class="local-shelf" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
+          <div :class="entryCardClass(entry)" v-for="entry in entries" :key="entry.path" @click="openLocalEntry(entry)">
+            <div :class="entry.isDirectory ? 'local-card-folder' : 'local-card-cover'">
+              <image class="local-card-icon" :src="iconFor(entry)" />
+            </div>
+            <text class="local-card-name">{{ entry.name }}</text>
+            <text class="local-card-meta">{{ entry.isDirectory ? '文件夹' : formatSize(entry.size) }}</text>
           </div>
-          <text class="local-card-name">{{ entry.name }}</text>
-          <text class="local-card-meta">{{ entry.isDirectory ? '打开目录' : formatSize(entry.size) }}</text>
+        </scroller>
+        <div v-if="showFileActions && selectedEntry" class="file-detail-panel">
+          <div class="file-detail-heading">
+            <text class="file-detail-name">{{ selectedEntry.name }}</text>
+            <text class="file-detail-kind">{{ selectedEntry.isDirectory ? '文件夹' : (selectedEntry.extension || '文件') }}</text>
+          </div>
+          <div class="file-detail-tabs">
+            <div class="file-detail-tab file-detail-tab-primary" @click="OpenSelectedEntry">
+              <text class="file-detail-tab-primary-label">打开</text>
+            </div>
+            <div :class="fileDetailTab === 'properties' ? 'file-detail-tab file-detail-tab-active' : 'file-detail-tab'" @click="fileDetailTab = 'properties'">
+              <text :class="fileDetailTab === 'properties' ? 'file-detail-tab-active-label' : 'file-detail-tab-label'">属性</text>
+            </div>
+            <div :class="fileDetailTab === 'operations' ? 'file-detail-tab file-detail-tab-active' : 'file-detail-tab'" @click="fileDetailTab = 'operations'">
+              <text :class="fileDetailTab === 'operations' ? 'file-detail-tab-active-label' : 'file-detail-tab-label'">操作</text>
+            </div>
+          </div>
+          <scroller class="file-detail-scroll" scroll-y="true" show-scrollbar="false">
+            <div v-if="fileDetailTab === 'properties'" class="file-properties">
+              <text class="file-property-label">类型</text>
+              <text class="file-property-value">{{ selectedEntry.isDirectory ? '文件夹' : (selectedEntry.extension || '未知格式') }}</text>
+              <text class="file-property-label">大小</text>
+              <text class="file-property-value">{{ selectedEntry.isDirectory ? '—' : formatSize(selectedEntry.size) }}</text>
+              <text class="file-property-label">路径</text>
+              <text class="file-property-value">{{ selectedEntry.path }}</text>
+            </div>
+            <div v-else class="file-operation-list">
+              <div class="file-operation-row">
+                <div class="file-operation-button" @click="CopyToClipboard">
+                  <text class="file-operation-label">复制</text>
+                </div>
+                <div class="file-operation-button" v-if="clipboardPath" @click="PasteFromClipboard">
+                  <text class="file-operation-label">粘贴到此处</text>
+                </div>
+              </div>
+              <div class="file-operation-row">
+                <div class="file-operation-button" @click="BeginMove">
+                  <text class="file-operation-label">移动</text>
+                </div>
+                <div class="file-operation-button" @click="OpenRename">
+                  <text class="file-operation-label">重命名</text>
+                </div>
+              </div>
+              <div class="file-operation-row">
+                <div class="file-operation-button file-operation-button-danger" @click="OpenDelete">
+                  <text class="file-operation-danger-label">删除</text>
+                </div>
+                <div class="file-operation-button" v-if="!selectedEntry.isDirectory && (selectedEntry.extension === 'TXT' || selectedEntry.extension === 'EPUB' || selectedEntry.extension === 'UMD')" @click="AddToShelf">
+                  <text class="file-operation-label">加入书架</text>
+                </div>
+              </div>
+              <div class="file-operation-row">
+                <div class="file-operation-button" v-if="!selectedEntry.isDirectory && selectedEntry.extension === 'AMR'" @click="selectOpenWith('amr')">
+                  <text class="file-operation-label">安装应用</text>
+                </div>
+                <div class="file-operation-button" v-if="!selectedEntry.isDirectory && selectedEntry.extension === 'SH'" @click="selectOpenWith('shell')">
+                  <text class="file-operation-label">运行脚本</text>
+                </div>
+                <div class="file-operation-button" v-if="!selectedEntry.isDirectory" @click="selectOpenWith('text-preview')">
+                  <text class="file-operation-label">文本查看</text>
+                </div>
+              </div>
+              <text v-if="clipboardName" class="file-detail-hint">剪贴板：{{ clipboardName }}</text>
+            </div>
+          </scroller>
         </div>
-      </scroller>
+      </div>
     </div>
 
     <!-- 文件共享：服务与共享目录均为横向卡片 -->
@@ -206,62 +273,42 @@
       </div>
     </div>
 
-    <div class="dialog-mask" v-if="showFileActions">
-      <div class="dialog-card file-actions-card">
-        <text class="dialog-title file-actions-title">{{ selectedEntry ? selectedEntry.name : '' }}</text>
-        <text class="dialog-description file-actions-meta">{{ selectedEntry ? (selectedEntry.isDirectory ? '文件夹' : (selectedEntry.extension || '文件') + ' · ' + formatSize(selectedEntry.size)) : '' }}</text>
-        <scroller class="file-actions-scroll" scroll-y="true" show-scrollbar="false">
-        <text class="file-actions-section">打开方式</text>
-        <div class="file-action-row" v-if="selectedEntry && !selectedEntry.isDirectory && textExtensions[selectedEntry.extension]" @click="selectOpenWith('read')">
-          <text class="file-action-name">文本阅读器</text>
-          <text class="file-action-description">在独立页面阅读，可滚动并调整字号</text>
-        </div>
-        <div class="file-action-row" v-if="selectedEntry && !selectedEntry.isDirectory && selectedEntry.extension === 'AMR'" @click="selectOpenWith('amr')">
-          <text class="file-action-name">安装 AMR 应用</text>
-          <text class="file-action-description">使用 miniapp_cli 安装应用包</text>
-        </div>
-        <div class="file-action-row" v-if="selectedEntry && !selectedEntry.isDirectory && selectedEntry.extension === 'SH'" @click="selectOpenWith('shell')">
-          <text class="file-action-name">运行 Shell 脚本</text>
-          <text class="file-action-description">通过原生任务执行器运行脚本</text>
-        </div>
-        <text class="file-actions-empty" v-if="selectedEntry && !selectedEntry.isDirectory && !textExtensions[selectedEntry.extension] && selectedEntry.extension !== 'AMR' && selectedEntry.extension !== 'SH'">暂无可用打开方式</text>
-        <text class="file-actions-section">书籍</text>
-        <div class="file-action-row" v-if="selectedEntry && !selectedEntry.isDirectory && (selectedEntry.extension === 'TXT' || selectedEntry.extension === 'EPUB' || selectedEntry.extension === 'UMD')" @click="AddToShelf">
-          <text class="file-action-name">加入书架</text>
-          <text class="file-action-description">解析书籍并按当前阅读设置使用原生分页，生成目录与缓存</text>
-        </div>
-        <text class="file-actions-section">文件操作</text>
-        <div class="file-action-row" v-if="selectedEntry && !selectedEntry.isDirectory" @click="CopyToClipboard">
-          <text class="file-action-name">复制</text>
-          <text class="file-action-description">复制此文件，随后可在任意目录粘贴</text>
-        </div>
-        <div class="file-action-row" v-if="clipboardPath" @click="PasteFromClipboard">
-          <text class="file-action-name">粘贴到当前目录</text>
-          <text class="file-action-description">{{ clipboardName }}</text>
-        </div>
-        <div class="file-action-row" v-if="selectedEntry && !selectedEntry.isDirectory" @click="OpenRename">
-          <text class="file-action-name">重命名</text>
-          <text class="file-action-description">修改文件名</text>
-        </div>
-        <div class="file-action-row" v-if="selectedEntry && !selectedEntry.isDirectory" @click="OpenDelete">
-          <text class="file-action-name">删除</text>
-          <text class="file-action-description">删除此文件（有确认）</text>
-        </div>
-        </scroller>
-        <div class="dialog-actions file-actions-actions">
-          <div class="dialog-button" @click="showFileActions = false">
-            <text class="dialog-button-label">关闭</text>
+    <div class="dialog-mask" v-if="showMovePicker">
+      <div class="dialog-card move-picker-card">
+        <text class="dialog-title">移动到文件夹</text>
+        <text class="dialog-description">{{ moveTargetPath }}</text>
+        <div class="move-picker-toolbar">
+          <div class="dialog-button" @click="moveTargetUp">
+            <text class="dialog-button-label">上级</text>
+          </div>
+          <div class="dialog-button dialog-button-primary" @click="ConfirmMove">
+            <text class="dialog-button-primary-label">移动到此处</text>
+          </div>
+          <div class="dialog-button" @click="cancelMove">
+            <text class="dialog-button-label">取消</text>
           </div>
         </div>
+        <text v-if="moveError" class="error-text">{{ moveError }}</text>
+        <scroller class="move-picker-scroll" scroll-y="true" show-scrollbar="false">
+          <text v-if="moveLoading" class="empty-text">正在读取文件夹…</text>
+          <div class="move-folder-row" v-for="folder in moveDirectories" :key="folder.path" @click="openMoveFolder(folder)">
+            <image class="move-folder-icon" src="/assets/icons/folder.png" width="26" height="26" />
+            <text class="move-folder-name">{{ folder.name }}</text>
+            <text class="move-folder-chevron">打开 ›</text>
+          </div>
+          <text v-if="!moveLoading && !moveError && moveDirectories.length === 0" class="empty-text">此处没有子文件夹</text>
+        </scroller>
       </div>
     </div>
 
     <div class="dialog-mask" v-if="showRename">
       <div class="dialog-card">
         <text class="dialog-title">重命名</text>
-        <input class="text-input" v-model="renameValue" placeholder="输入新文件名" />
+        <div class="text-input" @click="EditRename">
+          <text :class="renameValue ? 'text-input-value' : 'text-input-placeholder'">{{ renameValue || '点击输入新文件名' }}</text>
+        </div>
         <div class="dialog-actions">
-          <div class="dialog-button" @click="showRename = false">
+          <div class="dialog-button" @click="CancelRename">
             <text class="dialog-button-label">取消</text>
           </div>
           <div class="dialog-button dialog-button-primary" @click="ConfirmRename">
@@ -333,9 +380,9 @@
       <div class="dialog-card diagnostics-card">
         <text class="dialog-title">{{ scriptRunning ? '脚本运行中' : '脚本运行结果' }}</text>
         <text class="diagnostic-label">{{ scriptResultTitle }}</text>
-        <scroll class="diagnostics-scroll" scroll-y="true">
+        <scroller class="diagnostics-scroll" scroll-y="true" show-scrollbar="false">
           <text class="script-output">{{ scriptResultText }}</text>
-        </scroll>
+        </scroller>
         <div class="dialog-actions">
           <div class="dialog-button dialog-button-primary" @click="showScriptResult = false">
             <text class="dialog-button-label dialog-button-primary-label">关闭</text>
@@ -363,12 +410,12 @@
     <div class="dialog-mask" v-if="showDiagnostics">
       <div class="dialog-card diagnostics-card">
         <text class="dialog-title">HTTP 服务诊断</text>
-        <scroll class="diagnostics-scroll" scroll-y="true">
+        <scroller class="diagnostics-scroll" scroll-y="true" show-scrollbar="false">
           <div class="diagnostic-row" v-for="line in diagnosticLines" :key="line.label">
             <text class="diagnostic-label">{{ line.label }}</text>
             <text class="diagnostic-value">{{ line.value }}</text>
           </div>
-        </scroll>
+        </scroller>
         <div class="dialog-actions">
           <div class="dialog-button dialog-button-primary" @click="showDiagnostics = false">
             <text class="dialog-button-label dialog-button-primary-label">关闭</text>
@@ -386,6 +433,7 @@ import { withTimeout } from '../../utils/async.js'
 import { setReaderTarget, getReaderSettings, loadReaderSettings } from '../../utils/ReaderSession.js'
 import { addBook } from '../../utils/Bookshelf.js'
 import BuildInfo from '../../utils/BuildInfo.js'
+import { beginTextEdit } from '../../utils/FalconTextInput.js'
 const HYPERFILE_APP_ID = '8026111800000002'
 const UPLOAD_DIR = '/userdisk/Favorite/HyperFile'
 const HTTP_ROOT = '/userdisk'
@@ -453,6 +501,10 @@ const TEXT_EXTS = {
   HTML: 1, HTM: 1
 }
 
+const IMAGE_EXTS = {
+  JPG: 1, JPEG: 1, PNG: 1, GIF: 1, WEBP: 1, BMP: 1
+}
+
 export default {
   name: 'index',
   components: { FlQrcode },
@@ -489,11 +541,24 @@ export default {
       diagnosticLines: [],
       showFileActions: false,
       selectedEntry: null,
+      fileDetailTab: 'operations',
       textExtensions: TEXT_EXTS,
+      imageExtensions: IMAGE_EXTS,
       clipboardPath: '',
       clipboardName: '',
+      clipboardIsDirectory: false,
+      showMovePicker: false,
+      movingEntry: null,
+      moveTargetPath: '',
+      moveDirectories: [],
+      moveLoading: false,
+      moveLoadGeneration: 0,
+      moveError: '',
       showRename: false,
       renameValue: '',
+      renameInputSession: null,
+      renameInputGeneration: 0,
+      renameInputPending: false,
       showDelete: false,
       showInstallConfirm: false,
       pendingInstallPath: '',
@@ -528,6 +593,12 @@ export default {
     },
     onHide() {
       if (this.lastPathRestored) this.saveLastPath()
+    },
+    onUnload() {
+      this.CancelRename()
+    },
+    onDestroy() {
+      this.CancelRename()
     },
     initializePage() {
       if (this.initialLoadPromise) return this.initialLoadPromise
@@ -617,6 +688,11 @@ export default {
           return a.name.localeCompare(b.name)
         })
         this.entries = result
+        if (this.selectedEntry) {
+          const current = result.find(entry => entry.path === this.selectedEntry.path)
+          this.selectedEntry = current || null
+          if (!current) this.showFileActions = false
+        }
         console.log('[HyperFile][index] refreshLocal: complete, entries=', result.length)
       } catch (e) {
         console.log('[HyperFile][index] refreshLocal: failed', e)
@@ -632,18 +708,42 @@ export default {
       while (path.length > 1 && path.charAt(path.length - 1) === '/') path = path.slice(0, -1)
       const index = path.lastIndexOf('/')
       this.currentPath = index <= 0 ? '/' : path.slice(0, index)
+      this.selectedEntry = null
+      this.showFileActions = false
       this.saveLastPath()
       this.refreshLocal()
     },
     openLocalEntry(entry) {
-      if (entry.isDirectory) {
-        this.currentPath = normalizePath(entry.path)
-        this.saveLastPath()
-        this.refreshLocal()
+      if (this.selectedEntry && this.selectedEntry.path === entry.path && this.showFileActions) {
+        this.selectedEntry = null
+        this.showFileActions = false
         return
       }
       this.selectedEntry = entry
       this.showFileActions = true
+      this.fileDetailTab = 'operations'
+    },
+    entryCardClass(entry) {
+      return this.selectedEntry && this.selectedEntry.path === entry.path
+        ? 'local-file-card local-file-card-selected'
+        : 'local-file-card'
+    },
+    OpenSelectedEntry() {
+      const entry = this.selectedEntry
+      if (!entry || !entry.path) return
+      if (entry.isDirectory) {
+        this.currentPath = normalizePath(entry.path)
+        this.selectedEntry = null
+        this.showFileActions = false
+        this.saveLastPath()
+        this.refreshLocal()
+        return
+      }
+      if (this.textExtensions[entry.extension]) this.selectOpenWith('read')
+      else if (this.imageExtensions[entry.extension]) this.selectOpenWith('image')
+      else if (entry.extension === 'AMR') this.selectOpenWith('amr')
+      else if (entry.extension === 'SH') this.selectOpenWith('shell')
+      else this.selectOpenWith('text-preview')
     },
     openReader(entry) {
       if (!entry || !entry.path) {
@@ -682,35 +782,185 @@ export default {
     },
     CopyToClipboard() {
       const entry = this.selectedEntry
-      this.showFileActions = false
       if (!entry) return
       this.clipboardPath = entry.path
       this.clipboardName = entry.name
-      this.showToast('已复制：' + entry.name)
+      this.clipboardIsDirectory = !!entry.isDirectory
+      this.showToast('已复制到剪贴板：' + entry.name)
     },
     async PasteFromClipboard() {
       const source = this.clipboardPath
-      this.showFileActions = false
       if (!source) return
       try {
-        await execShell('cp -f ' + this.shellQuote(source) + ' ' + this.shellQuote(this.currentPath + '/'))
+        const sourceParentIndex = source.lastIndexOf('/')
+        const sourceParent = normalizePath(sourceParentIndex <= 0 ? '/' : source.slice(0, sourceParentIndex))
+        const destination = normalizePath(joinPath(this.currentPath, this.clipboardName))
+        if (sourceParent === normalizePath(this.currentPath)) {
+          this.showToast('源项目已经在当前文件夹')
+          return
+        }
+        if (this.clipboardIsDirectory && (destination === source || destination.indexOf(source + '/') === 0)) {
+          this.showToast('不能把文件夹复制到自身内部')
+          return
+        }
+        if (await fs.exists(destination)) {
+          this.showToast('目标位置已有同名项目')
+          return
+        }
+        const command = this.clipboardIsDirectory ? 'cp -R -f ' : 'cp -f '
+        await execShell(command + this.shellQuote(source) + ' ' + this.shellQuote(destination))
         this.showToast('已粘贴到当前目录')
         this.refreshLocal()
       } catch (e) {
         this.showToast('粘贴失败：' + (e && e.message ? e.message : e))
       }
     },
+    async BeginMove() {
+      if (!this.selectedEntry) return
+      this.movingEntry = this.selectedEntry
+      this.moveTargetPath = normalizePath(this.currentPath)
+      this.showMovePicker = true
+      await this.loadMoveDirectories()
+    },
+    async loadMoveDirectories() {
+      const generation = ++this.moveLoadGeneration
+      const targetPath = normalizePath(this.moveTargetPath)
+      this.moveLoading = true
+      this.moveError = ''
+      try {
+        const raw = await fs.readdir(targetPath, { withFileTypes: true })
+        const directories = []
+        for (let i = 0; i < (raw || []).length; i++) {
+          if (generation !== this.moveLoadGeneration) return
+          const item = raw[i]
+          const name = item && item.name ? item.name : String(item || '')
+          if (!name || name === '.' || name === '..') continue
+          const path = normalizePath(item && item.path ? item.path : joinPath(targetPath, name))
+          let directory = isDirectory(item)
+          if (!directory) {
+            try {
+              const stat = await fs.stat(path)
+              directory = !!(stat && (typeof stat.isDirectory === 'function'
+                ? stat.isDirectory()
+                : stat.isDirectory))
+            } catch (e) {}
+          }
+          if (directory) directories.push({ name, path })
+        }
+        if (generation !== this.moveLoadGeneration) return
+        directories.sort((a, b) => a.name.localeCompare(b.name))
+        this.moveDirectories = directories
+      } catch (e) {
+        if (generation !== this.moveLoadGeneration) return
+        this.moveDirectories = []
+        this.moveError = '读取文件夹失败：' + (e && e.message ? e.message : e)
+      } finally {
+        if (generation === this.moveLoadGeneration) this.moveLoading = false
+      }
+    },
+    async openMoveFolder(folder) {
+      if (this.moveLoading || !folder || !folder.path) return
+      this.moveTargetPath = normalizePath(folder.path)
+      await this.loadMoveDirectories()
+    },
+    async moveTargetUp() {
+      if (this.moveLoading || this.moveTargetPath === '/') return
+      const index = this.moveTargetPath.lastIndexOf('/')
+      this.moveTargetPath = index <= 0 ? '/' : this.moveTargetPath.slice(0, index)
+      await this.loadMoveDirectories()
+    },
+    cancelMove() {
+      this.moveLoadGeneration++
+      this.showMovePicker = false
+      this.moveDirectories = []
+      this.moveLoading = false
+      this.moveError = ''
+      this.movingEntry = null
+    },
+    async ConfirmMove() {
+      const entry = this.movingEntry
+      if (!entry || this.moveLoading) return
+      const source = normalizePath(entry.path)
+      const target = normalizePath(this.moveTargetPath)
+      const sourceParentIndex = source.lastIndexOf('/')
+      const sourceParent = normalizePath(sourceParentIndex <= 0 ? '/' : source.slice(0, sourceParentIndex))
+      if (target === sourceParent) {
+        this.moveError = '项目已经位于此文件夹'
+        return
+      }
+      if (entry.isDirectory && (target === source || target.indexOf(source + '/') === 0)) {
+        this.moveError = '不能把文件夹移动到自身内部'
+        return
+      }
+      const destination = normalizePath(joinPath(target, entry.name))
+      try {
+        if (await fs.exists(destination)) {
+          this.moveError = '目标文件夹已有同名项目，请选择其他位置'
+          return
+        }
+        await execShell('mv ' + this.shellQuote(source) + ' ' + this.shellQuote(destination))
+        if (this.clipboardPath === source) {
+          this.clipboardPath = ''
+          this.clipboardName = ''
+          this.clipboardIsDirectory = false
+        }
+        this.cancelMove()
+        this.selectedEntry = null
+        this.showFileActions = false
+        await this.refreshLocal()
+        this.showToast('已移动 ' + entry.name)
+      } catch (e) {
+        this.moveError = '移动失败：' + (e && e.message ? e.message : e)
+      }
+    },
     OpenRename() {
       const entry = this.selectedEntry
-      this.showFileActions = false
       if (!entry) return
       this.renameValue = entry.name
       this.showRename = true
     },
+    async EditRename() {
+      if (this.renameInputPending) return
+      const generation = ++this.renameInputGeneration
+      this.renameInputPending = true
+      try {
+        const session = await beginTextEdit({
+          text: this.renameValue,
+          placeholder: '输入新名称',
+          maxlength: 128,
+          autofocus: true,
+          showCursor: true,
+          cursorColor: '#6750A4',
+          cursorSize: 24,
+          multiLinesEditVisible: false,
+          enterButtonText: '完成'
+        }, (value, error) => {
+          if (generation !== this.renameInputGeneration) return
+          this.renameInputPending = false
+          this.renameInputSession = null
+          if (error) this.showToast('输入法返回失败：' + error.message)
+          else if (typeof value === 'string') this.renameValue = value
+        })
+        if (generation !== this.renameInputGeneration || !this.renameInputPending) session.close()
+        else this.renameInputSession = session
+      } catch (e) {
+        if (generation === this.renameInputGeneration) {
+          this.renameInputPending = false
+          this.showToast('无法打开输入法：' + (e && e.message ? e.message : e))
+        }
+      }
+    },
+    CancelRename() {
+      this.showRename = false
+      this.renameInputGeneration++
+      this.renameInputPending = false
+      if (this.renameInputSession) this.renameInputSession.close()
+      this.renameInputSession = null
+    },
     async ConfirmRename() {
       const entry = this.selectedEntry
       const name = String(this.renameValue || '').trim()
-      this.showRename = false
+      this.CancelRename()
       if (!entry || !name || name.indexOf('/') >= 0) {
         this.showToast('文件名不合法')
         return
@@ -718,7 +968,12 @@ export default {
       if (name === entry.name) return
       try {
         const dir = entry.path.slice(0, entry.path.lastIndexOf('/'))
-        await execShell('mv -f ' + this.shellQuote(entry.path) + ' ' + this.shellQuote(dir + '/' + name))
+        const destination = normalizePath(joinPath(dir || '/', name))
+        if (await fs.exists(destination)) {
+          this.showToast('目标位置已有同名项目')
+          return
+        }
+        await execShell('mv ' + this.shellQuote(entry.path) + ' ' + this.shellQuote(destination))
         this.showToast('已重命名为 ' + name)
         this.refreshLocal()
       } catch (e) {
@@ -726,7 +981,6 @@ export default {
       }
     },
     OpenDelete() {
-      this.showFileActions = false
       this.showDelete = true
     },
     async ConfirmDelete() {
@@ -747,6 +1001,18 @@ export default {
       this.showFileActions = false
       if (type === 'read') {
         this.openReader(entry)
+      } else if (type === 'text-preview') {
+        $falcon.navTo('file-text', {
+          path: entry.path,
+          name: entry.name,
+          extension: entry.extension,
+          size: entry.size
+        })
+      } else if (type === 'image') {
+        $falcon.navTo('image-viewer', {
+          path: entry.path,
+          name: entry.name
+        })
       } else if (type === 'amr') {
         this.pendingInstallPath = entry.path
         this.pendingInstallInfo = null
