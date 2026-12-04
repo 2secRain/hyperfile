@@ -53,8 +53,8 @@
             <text class="file-detail-kind">{{ selectedEntry.isDirectory ? '文件夹' : (selectedEntry.extension || '文件') }}</text>
           </div>
           <div class="file-detail-tabs">
-            <div class="file-detail-tab file-detail-tab-primary" @click="OpenSelectedEntry">
-              <text class="file-detail-tab-primary-label">打开</text>
+            <div :class="fileDetailTab === 'open' ? 'file-detail-tab file-detail-tab-active' : 'file-detail-tab'" @click="fileDetailTab = 'open'">
+              <text :class="fileDetailTab === 'open' ? 'file-detail-tab-active-label' : 'file-detail-tab-label'">打开</text>
             </div>
             <div :class="fileDetailTab === 'properties' ? 'file-detail-tab file-detail-tab-active' : 'file-detail-tab'" @click="fileDetailTab = 'properties'">
               <text :class="fileDetailTab === 'properties' ? 'file-detail-tab-active-label' : 'file-detail-tab-label'">属性</text>
@@ -64,7 +64,33 @@
             </div>
           </div>
           <scroller class="file-detail-scroll" scroll-y="true" show-scrollbar="false">
-            <div v-if="fileDetailTab === 'properties'" class="file-properties">
+            <div v-if="fileDetailTab === 'open'" class="file-open-list">
+              <div v-if="selectedEntry.isDirectory" class="file-open-row" @click="OpenSelectedEntry">
+                <image class="file-open-icon" src="/assets/icons/folder_open.png" />
+                <text class="file-open-label">打开文件夹</text>
+              </div>
+              <div v-if="!selectedEntry.isDirectory && textExtensions[selectedEntry.extension]" class="file-open-row" @click="selectOpenWith('read')">
+                <image class="file-open-icon" src="/assets/icons/menu_book.png" />
+                <text class="file-open-label">文本阅读器</text>
+              </div>
+              <div v-if="!selectedEntry.isDirectory && imageExtensions[selectedEntry.extension]" class="file-open-row" @click="selectOpenWith('image')">
+                <image class="file-open-icon" src="/assets/icons/image.png" />
+                <text class="file-open-label">图片查看器</text>
+              </div>
+              <div v-if="!selectedEntry.isDirectory && selectedEntry.extension === 'AMR'" class="file-open-row" @click="selectOpenWith('amr')">
+                <image class="file-open-icon" src="/assets/icons/package.png" />
+                <text class="file-open-label">安装 AMR 应用</text>
+              </div>
+              <div v-if="!selectedEntry.isDirectory && selectedEntry.extension === 'SH'" class="file-open-row" @click="selectOpenWith('shell')">
+                <image class="file-open-icon" src="/assets/icons/code.png" />
+                <text class="file-open-label">运行脚本</text>
+              </div>
+              <div v-if="!selectedEntry.isDirectory" class="file-open-row" @click="selectOpenWith('text-preview')">
+                <image class="file-open-icon" src="/assets/icons/description.png" />
+                <text class="file-open-label">文本查看器</text>
+              </div>
+            </div>
+            <div v-else-if="fileDetailTab === 'properties'" class="file-properties">
               <text class="file-property-label">类型</text>
               <text class="file-property-value">{{ selectedEntry.isDirectory ? '文件夹' : (selectedEntry.extension || '未知格式') }}</text>
               <text class="file-property-label">大小</text>
@@ -95,17 +121,6 @@
                 </div>
                 <div class="file-operation-button" v-if="!selectedEntry.isDirectory && (selectedEntry.extension === 'TXT' || selectedEntry.extension === 'EPUB' || selectedEntry.extension === 'UMD')" @click="AddToShelf">
                   <text class="file-operation-label">加入书架</text>
-                </div>
-              </div>
-              <div class="file-operation-row">
-                <div class="file-operation-button" v-if="!selectedEntry.isDirectory && selectedEntry.extension === 'AMR'" @click="selectOpenWith('amr')">
-                  <text class="file-operation-label">安装应用</text>
-                </div>
-                <div class="file-operation-button" v-if="!selectedEntry.isDirectory && selectedEntry.extension === 'SH'" @click="selectOpenWith('shell')">
-                  <text class="file-operation-label">运行脚本</text>
-                </div>
-                <div class="file-operation-button" v-if="!selectedEntry.isDirectory" @click="selectOpenWith('text-preview')">
-                  <text class="file-operation-label">文本查看</text>
                 </div>
               </div>
               <text v-if="clipboardName" class="file-detail-hint">剪贴板：{{ clipboardName }}</text>
@@ -228,14 +243,49 @@
     </div>
 
     <div class="page-body apps-body" v-else-if="page === 'apps'">
-      <scroller class="apps-shelf" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
-        <div class="app-card" v-for="app in appEntries" :key="app.name" @click="openApp(app)">
-          <div class="app-card-icon-box">
-            <image class="app-card-icon" :src="app.icon" />
+      <div class="local-browser">
+        <scroller class="local-shelf" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
+          <div :class="appEntryCardClass(app)" v-for="app in appEntries" :key="app.action" @click="selectAppEntry(app)">
+            <div class="local-card-cover">
+              <image class="local-card-icon" :src="app.icon" />
+            </div>
+            <div class="local-card-name-viewport">
+              <text class="local-card-name">{{ app.name }}</text>
+            </div>
+            <text class="local-card-meta">{{ app.subtitle }}</text>
           </div>
-          <text class="app-card-name">{{ app.name }}</text>
+        </scroller>
+        <div v-if="selectedAppEntry" class="file-detail-panel">
+          <div class="file-detail-heading">
+            <text class="file-detail-name">{{ selectedAppEntry.name }}</text>
+            <text class="file-detail-kind">快捷方式</text>
+          </div>
+          <div class="file-detail-tabs">
+            <div :class="appDetailTab === 'open' ? 'file-detail-tab file-detail-tab-active' : 'file-detail-tab'" @click="appDetailTab = 'open'">
+              <text :class="appDetailTab === 'open' ? 'file-detail-tab-active-label' : 'file-detail-tab-label'">打开</text>
+            </div>
+            <div :class="appDetailTab === 'properties' ? 'file-detail-tab file-detail-tab-active' : 'file-detail-tab'" @click="appDetailTab = 'properties'">
+              <text :class="appDetailTab === 'properties' ? 'file-detail-tab-active-label' : 'file-detail-tab-label'">属性</text>
+            </div>
+          </div>
+          <scroller class="file-detail-scroll" scroll-y="true" show-scrollbar="false">
+            <div v-if="appDetailTab === 'open'" class="file-open-list">
+              <div class="file-open-row" @click="activateAppEntry(selectedAppEntry)">
+                <image class="file-open-icon" :src="selectedAppEntry.icon" />
+                <text class="file-open-label">{{ appEntryActionLabel(selectedAppEntry) }}</text>
+              </div>
+            </div>
+            <div v-else class="file-properties">
+              <text class="file-property-label">说明</text>
+              <text class="file-property-value">{{ selectedAppEntry.description }}</text>
+              <text class="file-property-label" v-if="selectedAppEntry.appid">App ID</text>
+              <text class="file-property-value" v-if="selectedAppEntry.appid">{{ selectedAppEntry.appid }}</text>
+              <text class="file-property-label" v-if="selectedAppEntry.path">目录</text>
+              <text class="file-property-value" v-if="selectedAppEntry.path">{{ selectedAppEntry.path }}</text>
+            </div>
+          </scroller>
         </div>
-      </scroller>
+      </div>
     </div>
 
     <div class="page-body apps-body" v-else-if="page === 'app-manager'">
@@ -490,6 +540,8 @@ import { addBook } from '../../utils/Bookshelf.js'
 import BuildInfo from '../../utils/BuildInfo.js'
 import { beginTextEdit } from '../../utils/FalconTextInput.js'
 const HYPERFILE_APP_ID = '8026111800000002'
+const HYPERMAIL_APP_ID = '8026111800000003'
+const MINIAPP_PACKAGE_DIR = '/userdisk/miniapp/data/mini_app/pkg'
 const UPLOAD_DIR = '/userdisk/Favorite/HyperFile'
 const HTTP_ROOT = '/userdisk'
 const DATA_DIR = '/userdisk/HyperFile_Data'
@@ -580,10 +632,14 @@ export default {
       received: 0,
       files: [],
       appEntries: [
-        { name: 'Wi-Fi 共享', icon: '/assets/icons/wifi.png', action: 'share' },
-        { name: 'Readex 书架', icon: '/assets/icons/menu_book.png', action: 'shelf' },
-        { name: '应用管理', icon: '/assets/icons/package.png', action: 'app-manager' }
+        { name: 'Wi-Fi 共享', subtitle: '文件传输', description: '启动局域网文件共享服务。', icon: '/assets/icons/wifi.png', action: 'share' },
+        { name: 'Readex 书架', subtitle: '书籍阅读', description: '打开 Readex 书架。', icon: '/assets/icons/menu_book.png', action: 'shelf' },
+        { name: 'HyperMail', subtitle: '邮件', description: '启动 HyperMail。', icon: '/assets/icons/apps.png', action: 'hypermail', appid: HYPERMAIL_APP_ID },
+        { name: 'MiniApp 文件目录', subtitle: '已安装应用文件', description: '浏览 MiniApp 应用包目录。', icon: '/assets/icons/folder_open.png', action: 'miniapp-directory', path: MINIAPP_PACKAGE_DIR },
+        { name: '应用管理', subtitle: '已安装应用', description: '启动或卸载设备上已安装的应用。', icon: '/assets/icons/package.png', action: 'app-manager' }
       ],
+      selectedAppEntry: null,
+      appDetailTab: 'open',
       installedApps: [],
       appsLoading: false,
       appsError: '',
@@ -600,7 +656,7 @@ export default {
       diagnosticLines: [],
       showFileActions: false,
       selectedEntry: null,
-      fileDetailTab: 'operations',
+      fileDetailTab: 'open',
       textExtensions: TEXT_EXTS,
       imageExtensions: IMAGE_EXTS,
       clipboardPath: '',
@@ -783,7 +839,7 @@ export default {
       }
       this.selectedEntry = entry
       this.showFileActions = true
-      this.fileDetailTab = 'operations'
+      this.fileDetailTab = 'open'
     },
     entryCardClass(entry) {
       return this.selectedEntry && this.selectedEntry.path === entry.path
@@ -819,10 +875,41 @@ export default {
     OpenShelf() {
       $falcon.navTo('shelf')
     },
-    openApp(app) {
+    selectAppEntry(app) {
+      if (this.selectedAppEntry && this.selectedAppEntry.action === app.action) {
+        this.selectedAppEntry = null
+        return
+      }
+      this.selectedAppEntry = app
+      this.appDetailTab = 'open'
+    },
+    appEntryCardClass(app) {
+      return this.selectedAppEntry && this.selectedAppEntry.action === app.action
+        ? 'local-file-card local-file-card-selected'
+        : 'local-file-card'
+    },
+    appEntryActionLabel(app) {
+      if (app.action === 'share') return '打开 Wi-Fi 共享'
+      if (app.action === 'shelf') return '打开书架'
+      if (app.action === 'app-manager') return '打开应用管理'
+      if (app.action === 'miniapp-directory') return '打开 MiniApp 文件目录'
+      if (app.action === 'hypermail') return '启动 HyperMail'
+      return '打开'
+    },
+    activateAppEntry(app) {
+      if (!app) return
       if (app.action === 'share') this.switchPage('share')
       else if (app.action === 'shelf') this.OpenShelf()
       else if (app.action === 'app-manager') this.switchPage('app-manager')
+      else if (app.action === 'miniapp-directory') this.openMiniAppDirectory()
+      else if (app.action === 'hypermail') this.StartManagedApp(app)
+    },
+    openMiniAppDirectory() {
+      this.currentPath = MINIAPP_PACKAGE_DIR
+      this.selectedEntry = null
+      this.showFileActions = false
+      this.saveLastPath()
+      this.switchPage('local')
     },
     openAppInstall() {
       this.switchPage('local')
