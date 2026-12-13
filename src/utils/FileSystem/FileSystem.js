@@ -104,5 +104,6 @@ export {
     fs,
     getFs,
     readDirectory,
-    readTextFile
+    readTextFile,
+    copyPath
 };
