@@ -100,7 +100,7 @@ export default {
     },
     assetUrl(url) {
       const prefix = String(this.proxyPrefix || '').trim()
-      return prefix ? prefix.replace(/\\/+$/, '') + '/' + String(url) : url
+      return prefix ? prefix.replace(/\/+$/, '') + '/' + String(url) : url
     },
     async download(url, outputPath, timeoutMs) {
       const primary = this.assetUrl(url)
