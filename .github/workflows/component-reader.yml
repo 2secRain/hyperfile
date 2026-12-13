@@ -76,6 +76,24 @@ jobs:
             components/reader/SHA256SUMS
           if-no-files-found: error
           retention-days: 30
+      - name: Publish rolling release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_SHA: ${{ github.sha }}
+        working-directory: components/reader
+        run: |
+          set -euo pipefail
+          TAG="$(cat .release-tag)"
+          CHANNEL="$(cat .release-channel)"
+          if gh release view "$TAG" >/dev/null 2>&1; then gh release delete "$TAG" --yes --cleanup-tag; fi
+          git tag -f "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG" --force
+          if [ "$CHANNEL" = dev ]; then
+            gh release create "$TAG" HyperReader.amr release-manifest.json SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "$TAG" --notes "Rolling development channel build. Commit: $GITHUB_SHA"
+          else
+            gh release create "$TAG" HyperReader.amr release-manifest.json SHA256SUMS --target "$GITHUB_SHA" --title "$TAG" --notes "Rolling stable channel build. Commit: $GITHUB_SHA"
+          fi
       - name: Update component registry
         if: github.event_name != 'pull_request'
         env:
@@ -110,22 +128,4 @@ jobs:
           else
             git commit -m "chore: update reader component registry [skip ci]"
             git push origin "HEAD:$GITHUB_REF_NAME"
-          fi
-      - name: Publish rolling release
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GITHUB_SHA: ${{ github.sha }}
-        working-directory: components/reader
-        run: |
-          set -euo pipefail
-          TAG="$(cat .release-tag)"
-          CHANNEL="$(cat .release-channel)"
-          if gh release view "$TAG" >/dev/null 2>&1; then gh release delete "$TAG" --yes --cleanup-tag; fi
-          git tag -f "$TAG" "$GITHUB_SHA"
-          git push origin "refs/tags/$TAG" --force
-          if [ "$CHANNEL" = dev ]; then
-            gh release create "$TAG" HyperReader.amr release-manifest.json SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "$TAG" --notes "Rolling development channel build. Commit: $GITHUB_SHA"
-          else
-            gh release create "$TAG" HyperReader.amr release-manifest.json SHA256SUMS --target "$GITHUB_SHA" --title "$TAG" --notes "Rolling stable channel build. Commit: $GITHUB_SHA"
           fi
