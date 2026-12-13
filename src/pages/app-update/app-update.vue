@@ -10,11 +10,11 @@
     <scroller class="update-info-scroll" scroll-y="true" show-scrollbar="false">
       <div class="app-update-card">
         <text class="section-heading">{{ manifest ? (manifest.name || 'HyperApps') + ' · ' + (manifest.version || '未知版本') : 'HyperApps' }}</text>
-        <text class="app-update-state">{{ status === 'checking' ? '正在检查…' : (status === 'available' ? '发现更新' : (status === 'current' ? '已是最新版本' : (status === 'error' ? '检查失败' : '未检查'))) }}</text>
+        <text class="app-update-state">{{ status === 'installing' ? '正在安装…' : (status === 'checking' ? '正在检查…' : (status === 'available' ? '发现更新' : (status === 'current' ? '已是最新版本' : (status === 'error' ? '检查失败' : '未检查')))) }}</text>
         <text class="setting-description">{{ channel === 'dev' ? '开发版' : '稳定版' }}</text>
         <text class="setting-description">当前版本：{{ build.version }}</text>
         <text v-if="manifest" class="setting-description">最新版本：{{ manifest.version }}</text>
-        <text v-if="message" class="setting-description">{{ message }}</text>
+        <text v-if="status === 'error' && message" class="setting-description">{{ message }}</text>
         <div class="primary-action" v-if="status === 'available' && !installing" @click="installUpdate"><text class="primary-action-label">下载并安装</text></div>
         <div class="file-operation-button" v-else-if="status === 'error' || status === 'idle'" @click="checkUpdate"><text class="file-operation-label">重新检查</text></div>
       </div>
@@ -113,7 +113,7 @@ export default {
             const local = String(this.build.commit || '').toLowerCase()
             const remote = String(value.commit || '').toLowerCase()
             this.status = local && (remote === local || remote.indexOf(local) === 0) ? 'current' : 'available'
-            this.message = this.status === 'available' ? '可安装更新' : ''
+            this.message = ''
             this.checkedChannel = channel
           } catch (e) {
             if (this.checkAgain || this.channel !== channel) continue
@@ -148,8 +148,8 @@ export default {
         const native = await this.getNative()
         const task = await native.updateAmr(outputs[1])
         await completeNotification(notice, '自更新器已启动')
-        this.message = '更新器已启动'
-        this.status = 'current'
+        this.message = ''
+        this.status = 'installing'
       } catch (e) {
         this.message = '更新失败：' + (e && e.message ? e.message : e)
         this.status = 'error'
