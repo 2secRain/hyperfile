@@ -9,17 +9,12 @@
     </div>
     <scroller class="update-info-scroll" scroll-y="true" show-scrollbar="false">
       <div class="app-update-card">
-        <text class="section-heading">{{ manifest ? (manifest.name || 'HyperApps') + ' · ' + (manifest.version || '未知版本') : '更新信息' }}</text>
-        <text class="app-update-state">{{ status === 'checking' ? '正在检测更新…' : (status === 'available' ? '发现可用更新' : (status === 'current' ? '当前已是最新版本' : (status === 'error' ? '更新检测失败' : '尚未检测'))) }}</text>
-        <text class="setting-description">更新频道：{{ channel === 'dev' ? '开发版（DEV）' : '稳定版（STABLE）' }}</text>
+        <text class="section-heading">{{ manifest ? (manifest.name || 'HyperApps') + ' · ' + (manifest.version || '未知版本') : 'HyperApps' }}</text>
+        <text class="app-update-state">{{ status === 'checking' ? '正在检查…' : (status === 'available' ? '发现更新' : (status === 'current' ? '已是最新版本' : (status === 'error' ? '检查失败' : '未检查'))) }}</text>
+        <text class="setting-description">{{ channel === 'dev' ? '开发版' : '稳定版' }}</text>
         <text class="setting-description">当前版本：{{ build.version }}</text>
-        <text class="setting-description">当前提交：{{ build.commit }}</text>
-        <text class="setting-description">Release 版本：{{ manifest ? manifest.version : '—' }}</text>
-        <text class="setting-description">Release 提交：{{ manifest ? manifest.commit : '—' }}</text>
-        <text class="setting-description">来源分支：{{ manifest ? manifest.branch : '—' }}</text>
-        <text class="setting-description">构建时间：{{ manifest ? manifest.builtAt : '—' }}</text>
-        <text class="setting-description">安装包：{{ manifest ? manifest.asset : 'HyperFile.amr' }}</text>
-        <text class="setting-description">{{ message || 'Release 信息来自当前更新频道的发布清单。' }}</text>
+        <text v-if="manifest" class="setting-description">最新版本：{{ manifest.version }}</text>
+        <text v-if="message" class="setting-description">{{ message }}</text>
         <div class="primary-action" v-if="status === 'available' && !installing" @click="installUpdate"><text class="primary-action-label">下载并安装</text></div>
         <div class="file-operation-button" v-else-if="status === 'error' || status === 'idle'" @click="checkUpdate"><text class="file-operation-label">重新检查</text></div>
       </div>
@@ -64,7 +59,7 @@ export default {
         this.proxyPrefix = String(value.proxyPrefix || '')
       } catch (e) { this.proxyPrefix = '' }
     },
-    assetUrl(url) { const prefix = String(this.proxyPrefix || '').trim(); return prefix ? prefix.replace(/\/+$/, '') + '/' + url : url },
+    assetUrl(url) { const prefix = String(this.proxyPrefix || '').trim(); return prefix ? prefix.replace(/\\/+$/, '') + '/' + url : url },
     async runScript(script, timeoutMs) {
       await fs.mkdir(DIR)
       const path = DIR + '/update-task.sh'
@@ -87,9 +82,9 @@ export default {
       const ca = await native.ensureCaBundle()
       const command = 'curl --cacert ' + this.shellQuote(ca) + ' --fail --location --silent --show-error --retry 2 --connect-timeout 15 --max-time ' + timeout + ' --proto "=https" --tlsv1.2 --output ' + this.shellQuote(output) + ' '
       const primary = this.assetUrl(url)
-      let script = '#!/bin/sh\nset -eu\n'
-      if (primary !== url) script += 'if ! ' + command + this.shellQuote(primary) + '; then\n  ' + command + this.shellQuote(url) + '\nfi\n'
-      else script += command + this.shellQuote(url) + '\n'
+      let script = '#!/bin/sh\\nset -eu\\n'
+      if (primary !== url) script += 'if ! ' + command + this.shellQuote(primary) + '; then\\n  ' + command + this.shellQuote(url) + '\\nfi\\n'
+      else script += command + this.shellQuote(url) + '\\n'
       await this.runScript(script, timeout * 1000 + 30000)
     },
     async checkUpdate() {
@@ -109,22 +104,21 @@ export default {
             await fs.mkdir(DIR)
             const tag = channel === 'dev' ? 'DEV-CHANNEL' : 'STABLE-CHANNEL'
             const url = 'https://github.com/yizigezi/hyperfile/releases/download/' + tag + '/release-manifest.json'
-            // 与主页面的后台检测文件隔离，避免两次 curl 同时覆盖同一份清单。
             const path = DIR + '/release-manifest-page.json'
             await this.download(url, path, 60)
             const value = JSON.parse(String(await fs.readFile(path) || '{}'))
-            if (String(value.appid || '') !== APP_ID || !value.commit || value.channel !== channel) throw new Error('更新清单身份、通道或提交号无效')
+            if (String(value.appid || '') !== APP_ID || !value.commit || value.channel !== channel) throw new Error('更新清单无效')
             if (this.checkAgain || this.channel !== channel) continue
             this.manifest = value
             const local = String(this.build.commit || '').toLowerCase()
             const remote = String(value.commit || '').toLowerCase()
             this.status = local && (remote === local || remote.indexOf(local) === 0) ? 'current' : 'available'
-            this.message = this.status === 'available' ? '已找到 ' + tag + ' 更新，可以下载并安装。' : '当前已是最新版本。'
+            this.message = this.status === 'available' ? '可安装更新' : ''
             this.checkedChannel = channel
           } catch (e) {
             if (this.checkAgain || this.channel !== channel) continue
             this.status = 'error'
-            this.message = '检查更新失败：' + (e && e.message ? e.message : e)
+            this.message = '更新检查失败：' + (e && e.message ? e.message : e)
             this.checkedChannel = channel
           }
         } while (this.checkAgain || this.channel !== this.activeChannel)
@@ -146,7 +140,7 @@ export default {
           await updateNotification(notice, { progress: 12 + (i + 1) * 22 })
         }
         await updateNotification(notice, { message: '正在校验更新包…', progress: 78 })
-        const check = '#!/bin/sh\nset -eu\ncd ' + this.shellQuote(DIR) + '\nsha256sum -c SHA256SUMS\n'
+        const check = '#!/bin/sh\\nset -eu\\ncd ' + this.shellQuote(DIR) + '\\nsha256sum -c SHA256SUMS\\n'
         await this.runScript(check, 90000)
         const value = JSON.parse(String(await fs.readFile(outputs[0]) || '{}'))
         if (String(value.appid || '') !== APP_ID || String(value.commit || '') !== String(this.manifest.commit || '') || value.asset !== 'HyperFile.amr' || value.channel !== this.channel) throw new Error('更新包与清单不匹配')
@@ -154,7 +148,7 @@ export default {
         const native = await this.getNative()
         const task = await native.updateAmr(outputs[1])
         await completeNotification(notice, '自更新器已启动')
-        this.message = '更新器已启动，应用将在更新完成后重新启动。'
+        this.message = '更新器已启动'
         this.status = 'current'
       } catch (e) {
         this.message = '更新失败：' + (e && e.message ? e.message : e)
