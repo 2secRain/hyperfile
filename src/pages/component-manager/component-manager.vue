@@ -43,7 +43,7 @@ const DATA_DIR = '/userdisk/HyperFile_Data/components'
 const SETTINGS_FILE = DATA_DIR + '/settings.json'
 const REGISTRY_FILE = DATA_DIR + '/registry.json'
 const TASK_SCRIPT = DATA_DIR + '/component-manager-task.sh'
-const REGISTRY_URL = 'https://raw.githubusercontent.com/yizigezi/hyperfile/feature/hyperapps-runtime/components/registry.json'
+const RAW_BASE = 'https://raw.githubusercontent.com/yizigezi/hyperfile/'
 
 export default {
   name: 'component-manager',
@@ -118,11 +118,20 @@ export default {
       try { return JSON.parse(String(await fs.readFile(this.recordPath(component)) || '{}')) || {} }
       catch (e) { return {} }
     },
+    async resolvePackageAsset(component, registryRef) {
+      if (component.packageAsset) return String(component.packageAsset)
+      if (!component.directory) return ''
+      const metadataPath = DATA_DIR + '/component-' + String(component.id).replace(/[^a-zA-Z0-9_-]/g, '_') + '.json'
+      await this.download(RAW_BASE + registryRef + '/' + component.directory + '/component.json', metadataPath, 90000)
+      const metadata = JSON.parse(String(await fs.readFile(metadataPath) || '{}'))
+      return String(metadata.package && metadata.package.asset || '')
+    },
     async refresh() {
       this.loading = true
       this.error = ''
       try {
-        await this.download(REGISTRY_URL, REGISTRY_FILE, 120000)
+        const registryRef = this.updateChannel === 'dev' ? 'feature/hyperapps-runtime' : 'master'
+        await this.download(RAW_BASE + registryRef + '/components/registry.json', REGISTRY_FILE, 120000)
         const registry = JSON.parse(String(await fs.readFile(REGISTRY_FILE) || '{}'))
         if (!Array.isArray(registry.components)) throw new Error('组件注册表格式无效')
         const native = await this.getNative()
@@ -131,7 +140,10 @@ export default {
         const items = []
         for (const component of registry.components) {
           const tag = this.updateChannel === 'dev' ? component.latestDevTag : component.latestStableTag
-          if (!tag || !component.id || !component.appId || !component.packageAsset) continue
+          if (!tag || !component.id || !component.appId) continue
+          const packageAsset = await this.resolvePackageAsset(component, registryRef)
+          if (!packageAsset) continue
+          component.packageAsset = packageAsset
           const installed = appIds.indexOf(String(component.appId)) >= 0
           const record = await this.readInstalledRecord(component)
           const latestCommit = String(this.updateChannel === 'dev' ? component.latestDevCommit || '' : component.latestStableCommit || '').toLowerCase()
