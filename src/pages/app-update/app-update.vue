@@ -82,9 +82,9 @@ export default {
       const ca = await native.ensureCaBundle()
       const command = 'curl --cacert ' + this.shellQuote(ca) + ' --fail --location --silent --show-error --retry 2 --connect-timeout 15 --max-time ' + timeout + ' --proto "=https" --tlsv1.2 --output ' + this.shellQuote(output) + ' '
       const primary = this.assetUrl(url)
-      let script = '#!/bin/sh\\nset -eu\\n'
-      if (primary !== url) script += 'if ! ' + command + this.shellQuote(primary) + '; then\\n  ' + command + this.shellQuote(url) + '\\nfi\\n'
-      else script += command + this.shellQuote(url) + '\\n'
+      let script = '#!/bin/sh\nset -eu\n'
+      if (primary !== url) script += 'if ! ' + command + this.shellQuote(primary) + '; then\n  ' + command + this.shellQuote(url) + '\nfi\n'
+      else script += command + this.shellQuote(url) + '\n'
       await this.runScript(script, timeout * 1000 + 30000)
     },
     async checkUpdate() {
@@ -140,7 +140,7 @@ export default {
           await updateNotification(notice, { progress: 12 + (i + 1) * 22 })
         }
         await updateNotification(notice, { message: '正在校验更新包…', progress: 78 })
-        const check = '#!/bin/sh\\nset -eu\\ncd ' + this.shellQuote(DIR) + '\\nsha256sum -c SHA256SUMS\\n'
+        const check = '#!/bin/sh\nset -eu\ncd ' + this.shellQuote(DIR) + '\nsha256sum -c SHA256SUMS\n'
         await this.runScript(check, 90000)
         const value = JSON.parse(String(await fs.readFile(outputs[0]) || '{}'))
         if (String(value.appid || '') !== APP_ID || String(value.commit || '') !== String(this.manifest.commit || '') || value.asset !== 'HyperFile.amr' || value.channel !== this.channel) throw new Error('更新包与清单不匹配')
