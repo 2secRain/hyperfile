@@ -865,8 +865,7 @@ static JSValue js_build_pages(JSContext *ctx, JSValueConst this_val,
         const char *end = text + strlen(text);
         while (logical <= end) {
             const char *newline = logical;
-            while (newline < end && *newline != '
-') newline++;
+            while (newline < end && *newline != '\n') newline++;
             size_t line_length = (size_t)(newline - logical);
             size_t line_start = 0;
 
@@ -970,8 +969,7 @@ static JSValue js_build_pages(JSContext *ctx, JSValueConst this_val,
         for (size_t i = start; i < end; i++) {
             memcpy(page + used, display_lines[i].text, display_lines[i].length);
             used += display_lines[i].length;
-            if (i + 1 < end) page[used++] = '
-';
+            if (i + 1 < end) page[used++] = '\n';
         }
         page[used] = '\0';
         JS_SetPropertyUint32(ctx, pages, (uint32_t)(start / (size_t)lines_per_page),
