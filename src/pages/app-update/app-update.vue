@@ -59,7 +59,7 @@ export default {
         this.proxyPrefix = String(value.proxyPrefix || '')
       } catch (e) { this.proxyPrefix = '' }
     },
-    assetUrl(url) { const prefix = String(this.proxyPrefix || '').trim(); return prefix ? prefix.replace(/\\/+$/, '') + '/' + url : url },
+    assetUrl(url) { const prefix = String(this.proxyPrefix || '').trim(); return prefix ? prefix.replace(/\/+$/, '') + '/' + url : url },
     async runScript(script, timeoutMs) {
       await fs.mkdir(DIR)
       const path = DIR + '/update-task.sh'
