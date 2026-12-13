@@ -24,7 +24,8 @@
       "latestStableTag": null,
       "latestStableCommit": null,
       "latestDevTag": "VIDEO-PLAYER-DEV",
-      "latestDevCommit": "7b90d23e68c649253da81245c1e349f9a160eff1"
+      "latestDevCommit": "7b90d23e68c649253da81245c1e349f9a160eff1",
+      "packageAsset": "HyperVideoPlayer.amr"
     },
     {
       "id": "hyperfile.reader",
@@ -46,7 +47,8 @@
       "latestStableTag": null,
       "latestStableCommit": null,
       "latestDevTag": "READER-DEV",
-      "latestDevCommit": "4aadb19853b8add14f6d427c919dcc8d94eebf18"
+      "latestDevCommit": "4aadb19853b8add14f6d427c919dcc8d94eebf18",
+      "packageAsset": "HyperReader.amr"
     }
   ]
 }
