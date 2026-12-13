@@ -1,7 +1,7 @@
 {
   "id": "hyperfile.reader",
   "name": "Reader",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "HyperFile 独立文本与电子书阅读器 MiniApp",
   "appId": "8026111800000011",
   "platform": [
