@@ -24,8 +24,8 @@
             <div v-if="release.installed" class="component-uninstall" @click="uninstallInstalled(release)">
               <text class="component-uninstall-label">卸载</text>
             </div>
-            <div class="component-install" :class="installingId === release.component.id ? 'component-install-disabled' : ''" @click="installRelease(release)">
-              <text class="component-install-label">{{ installingId === release.component.id ? '处理中…' : (release.installed ? '更新' : '安装') }}</text>
+            <div class="component-install" :class="installingId === release.component.id || !release.channelAvailable ? 'component-install-disabled' : ''" @click="release.channelAvailable && installRelease(release)">
+              <text class="component-install-label">{{ installingId === release.component.id ? '处理中…' : (!release.channelAvailable ? '暂无版本' : (release.installed ? '更新' : '安装')) }}</text>
             </div>
           </div>
         </div>
@@ -130,7 +130,7 @@ export default {
       this.loading = true
       this.error = ''
       try {
-        const registryRef = this.updateChannel === 'dev' ? 'feature/hyperapps-runtime' : 'master'
+        const registryRef = 'feature/hyperapps-runtime'
         await this.download(RAW_BASE + registryRef + '/components/registry.json', REGISTRY_FILE, 120000)
         const registry = JSON.parse(String(await fs.readFile(REGISTRY_FILE) || '{}'))
         if (!Array.isArray(registry.components)) throw new Error('组件注册表格式无效')
@@ -140,7 +140,7 @@ export default {
         const items = []
         for (const component of registry.components) {
           const tag = this.updateChannel === 'dev' ? component.latestDevTag : component.latestStableTag
-          if (!tag || !component.id || !component.appId) continue
+          if (!component.id || !component.appId) continue
           const packageAsset = await this.resolvePackageAsset(component, registryRef)
           if (!packageAsset) continue
           component.packageAsset = packageAsset
@@ -150,15 +150,16 @@ export default {
           items.push({
             component,
             installed,
-            id: tag,
-            tag_name: tag,
+            id: tag || '',
+            tag_name: tag || (this.updateChannel === 'stable' && component.latestDevTag ? '仅开发版可用' : '暂无版本'),
+            channelAvailable: !!tag,
             commit: latestCommit,
             updateState: !installed ? 'not-installed' : (!record.commit || !latestCommit ? 'unknown' : (String(record.commit).toLowerCase() === latestCommit ? 'current' : 'available')),
             published_at: component.updatedAt || '',
-            assets: [component.packageAsset, 'release-manifest.json', 'SHA256SUMS'].map(name => ({
+            assets: tag ? [component.packageAsset, 'release-manifest.json', 'SHA256SUMS'].map(name => ({
               name,
               browser_download_url: 'https://github.com/yizigezi/hyperfile/releases/download/' + encodeURIComponent(tag) + '/' + name
-            }))
+            })) : []
           })
         }
         this.releases = items
