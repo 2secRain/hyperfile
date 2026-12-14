@@ -131,7 +131,7 @@ export default {
       this.error = ''
       try {
         const registryRef = 'feature/hyperapps-runtime'
-        await this.download(RAW_BASE + registryRef + '/components/registry.json', REGISTRY_FILE, 120000)
+        await this.download(RAW_BASE + registryRef + '/components/registry.json?ts=' + Date.now(), REGISTRY_FILE, 120000)
         const registry = JSON.parse(String(await fs.readFile(REGISTRY_FILE) || '{}'))
         if (!Array.isArray(registry.components)) throw new Error('组件注册表格式无效')
         const native = await this.getNative()
