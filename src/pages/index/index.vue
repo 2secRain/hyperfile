@@ -405,7 +405,7 @@
     </div>
 
     <div class="page-body apps-body app-manager-body app-store-body" v-else-if="page === 'app-store'">
-      <div v-if="appStoreLoading" class="local-status"><text class="empty-text">正在读取应用源…</text></div>
+      <div v-if="appStoreLoading" class="local-status"><text class="empty-text">正在读取 Apps Gallery…</text></div>
       <div v-else-if="appStoreError" class="local-status"><text class="error-text">{{ appStoreError }}</text></div>
       <div v-else-if="appStoreEntries.length === 0" class="local-status"><text class="empty-text">{{ appStoreStatus || '当前频道暂无可用应用' }}</text></div>
       <div v-else class="local-browser">
@@ -413,13 +413,13 @@
           <div :class="appStoreSelected && appStoreSelected.key === app.key ? 'local-file-card local-file-card-selected' : 'local-file-card'" v-for="app in appStoreEntries" :key="app.key" @click="selectStoreApp(app)">
             <div class="local-card-cover"><image class="local-card-icon" src="/assets/icons/package.png" /></div>
             <div class="local-card-name-viewport"><text class="local-card-name">{{ app.name }}</text></div>
-            <text class="local-card-meta">{{ app.version }} · {{ app.sourceType === 'release' ? '测试应用' : '应用源' }}</text>
+            <text class="local-card-meta">{{ app.version }} · {{ app.sourceType === 'release' ? 'Nightly' : 'Release' }}</text>
           </div>
         </scroller>
         <div v-if="appStoreSelected" class="file-detail-panel">
           <div class="file-detail-heading">
             <text class="file-detail-name">{{ appStoreSelected.name }}</text>
-            <text class="file-detail-kind">{{ appStoreSelected.installed ? '已安装' : (appStoreSelected.sourceType === 'release' ? '测试应用' : '可安装应用') }}</text>
+            <text class="file-detail-kind">{{ appStoreSelected.installed ? '已安装' : (appStoreSelected.sourceType === 'release' ? 'Nightly' : 'Release') }}</text>
           </div>
           <div class="file-detail-tabs">
             <div :class="appStoreDetailTab === 'install' ? 'file-detail-tab file-detail-tab-active' : 'file-detail-tab'" @click="appStoreDetailTab = 'install'"><text :class="appStoreDetailTab === 'install' ? 'file-detail-tab-active-label' : 'file-detail-tab-label'">安装</text></div>
@@ -1399,7 +1399,7 @@ export default {
           await updateNotification(noticeId, { message: '正在检查 Release 清单…', progress: 40 })
           const manifest = JSON.parse(String(await fs.readFile(manifestPath) || '{}'))
           if (manifest.schemaVersion !== 1 || manifest.id !== app.id || String(manifest.appid || '') !== '8026111800000001' ||
-              manifest.tag !== app.version || manifest.channel !== this.appStoreChannel ||
+              manifest.tag !== app.version || manifest.channel !== (this.appStoreChannel === 'dev' ? 'dev' : 'stable') ||
               manifest.platform !== 'youdao-x5' || manifest.arch !== 'armv7hf' ||
               !/^[a-fA-F0-9]{64}$/.test(String(manifest.sha256 || '')) || !(Number(manifest.size) > 0) ||
               !/^[^/]+\.amr$/i.test(String(manifest.package || ''))) throw new Error('测试版应用清单校验失败，已拒绝安装')
