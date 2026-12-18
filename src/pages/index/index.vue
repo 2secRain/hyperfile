@@ -1184,14 +1184,43 @@ export default {
       const caPath = await native.ensureCaBundle()
       return '--cacert ' + this.shellQuote(caPath)
     },
+    async loadAppGallerySettings() {
+      const path = '/userdisk/HyperApps_Root/config/apps-gallery.json'
+      let settings = {}
+      try { settings = JSON.parse(String(await fs.readFile(path) || '{}')) || {} } catch (e) {}
+      if (!settings.channel && !Array.isArray(settings.proxies)) {
+        try {
+          const legacy = JSON.parse(String(await fs.readFile('/userdisk/HyperFile_Data/apps/settings.json') || '{}'))
+          if (legacy.channel === 'dev') settings.channel = 'dev'
+        } catch (e) {}
+        try {
+          const legacy = JSON.parse(String(await fs.readFile('/userdisk/HyperFile_Data/components/settings.json') || '{}'))
+          if (legacy.proxyPrefix) settings.proxies = String(legacy.proxyPrefix).split(/\\s+/).filter(Boolean)
+        } catch (e) {}
+      }
+      this.appStoreChannel = settings.channel === 'dev' ? 'dev' : 'release'
+      this.appStoreProxyPrefix = Array.isArray(settings.proxies) ? settings.proxies.join(' ') : String(settings.proxies || '')
+      this.appStoreProxyPrefix = this.appStoreProxyPrefix.trim().replace(/\\s+/g, ' ')
+      this.componentProxyPrefix = this.appStoreProxyPrefix
+      await this.saveAppGallerySettings(false)
+    },
+    async saveAppGallerySettings() {
+      const dir = '/userdisk/HyperApps_Root/config'
+      await fs.mkdir(dir)
+      const proxies = String(this.appStoreProxyPrefix || '').trim().split(/\\s+/).filter(Boolean)
+      await fs.writeFile(dir + '/apps-gallery.json', JSON.stringify({ channel: this.appStoreChannel, proxies }))
+    },
     async appStoreFetchFile(url, outputPath, timeoutMs) {
-      const primary = this.componentAssetUrl(url)
       const caOption = await this.componentCurlCaOption()
       const command = 'curl ' + caOption + ' --fail --location --silent --show-error --retry 2 --connect-timeout 15 --max-time ' + String(timeoutMs || 90) + ' --proto "=https" --tlsv1.2 --output ' + this.shellQuote(outputPath) + ' '
-      let script = '#!/bin/sh\nset -eu\n'
-      if (primary !== url) script += 'if ! ' + command + this.shellQuote(primary) + '; then\n  ' + command + this.shellQuote(url) + '\nfi\n'
-      else script += command + this.shellQuote(url) + '\n'
-      await this.runComponentScript(script, (Number(timeoutMs) || 90) * 1000 + 30000)
+      const proxies = String(this.appStoreProxyPrefix || '').split(/\\s+/).filter(Boolean)
+      let script = '#!/bin/sh\\nset -eu\\n'
+      for (let i = 0; i < proxies.length; i++) {
+        const proxyUrl = proxies[i].replace(/\\/+$/, '') + '/' + String(url)
+        script += 'if ' + command + this.shellQuote(proxyUrl) + '; then exit 0; fi\\n'
+      }
+      script += command + this.shellQuote(url) + '\\n'
+      await this.runComponentScript(script, (Number(timeoutMs) || 90) * 1000 * (proxies.length + 1) + 30000)
     },
     async setAppStoreChannel(channel) {
       const next = channel === 'dev' ? 'dev' : 'release'
@@ -1247,6 +1276,7 @@ export default {
           const owner = match[1]
           const repo = match[2]
           if (owner.toLowerCase() === 'coratech-wear' && repo.toLowerCase() === 'hyperapps-repo') {
+            if (this.appStoreChannel !== 'release') continue;
             const indexPath = dir + '/hyperapps-index.json'
             await this.appStoreFetchFile('https://raw.githubusercontent.com/' + owner + '/' + repo + '/main/index.json', indexPath, 90)
             const index = JSON.parse(String(await fs.readFile(indexPath) || '{}'))
@@ -1314,7 +1344,7 @@ export default {
         this.appStoreEntries = entries
         const previous = this.appStoreSelected && this.appStoreSelected.key
         this.appStoreSelected = entries.find(item => item.key === previous) || (entries.length ? entries[0] : null)
-        if (!entries.length) this.appStoreStatus = '当前频道没有可用应用版本；HyperBili-Pen 尚未发布对应频道的 Release 时会暂时不显示。'
+        if (!entries.length) this.appStoreStatus = this.appStoreChannel === 'dev' ? '当前没有可用的 Nightly 版本' : '当前没有通过审核并合并到应用仓库的 Release 版本'
       } catch (e) {
         this.appStoreError = '读取应用源失败：' + (e && e.message ? e.message : e)
         this.appStoreEntries = []
