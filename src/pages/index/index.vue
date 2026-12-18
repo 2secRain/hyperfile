@@ -1412,10 +1412,29 @@ export default {
             this.appStoreStatus = '安装完成'
             if (app.sourceCommit) {
               const sourcePath = dir + '/installed-sources.json'
-              const sourceRecords = JSON.parse(String(await fs.readFile(sourcePath) || '{}')) || {}
-              sourceRecords[String(app.appid)] = { repository: app.repository, commit: app.sourceCommit, ref: app.sourceRef || '', installedAt: new Date().toISOString() }
-              await fs.writeFile(sourcePath, JSON.stringify(sourceRecords))
-              this.appStoreInstalledSources = sourceRecords
+              try {
+                // 首次从应用源安装时，记录文件尚不存在；先判断文件是否存在再读取。
+                let sourceRecords = {}
+                if (await fs.exists(sourcePath)) {
+                  const sourceText = await fs.readFile(sourcePath)
+                  const parsed = JSON.parse(String(sourceText || '{}'))
+                  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                    sourceRecords = parsed
+                  }
+                }
+                sourceRecords[String(app.appid)] = {
+                  repository: app.repository,
+                  commit: app.sourceCommit,
+                  ref: app.sourceRef || '',
+                  installedAt: new Date().toISOString()
+                }
+                await fs.writeFile(sourcePath, JSON.stringify(sourceRecords))
+                this.appStoreInstalledSources = sourceRecords
+              } catch (sourceError) {
+                // 应用安装器已返回成功，来源记录失败不能再把安装误报为失败。
+                console.warn('[HyperFile][app-store] installed-sources.json write failed:', sourceError)
+                this.appStoreStatus = '安装完成（来源记录保存失败）'
+              }
             }
             await completeNotification(noticeId, '应用安装完成')
             this.showToast(app.name + ' 安装完成')
