@@ -782,8 +782,7 @@ export default {
         { name: 'Readex 书架', icon: '/assets/icons/menu_book.png', action: 'shelf' },
         { name: '独立阅读器', icon: '/assets/icons/menu_book.png', action: 'standalone-reader' },
         { name: '应用管理', icon: '/assets/icons/package.png', action: 'app-manager' },
-        { name: '组件管理', icon: '/assets/icons/video.png', action: 'component-manager' },
-        { name: '应用源', icon: '/assets/icons/package.png', action: 'app-store' }
+        { name: 'Apps Gallery', icon: '/assets/icons/package.png', action: 'app-store' }
       ],
       installedApps: [],
       selectedManagedApp: null,
@@ -887,7 +886,7 @@ export default {
     onShow() {
       this.initializePage()
       if (this.page === 'app-store') this.refreshAppStore()
-      if (this.page === 'component-manager') this.refreshComponents()
+      
       if (this.page === 'about') this.checkAppUpdate()
     },
     onHide() {
@@ -949,15 +948,14 @@ export default {
     },
     openNotifications() { $falcon.navTo('notifications') },
     switchPage(next) {
-      const routePages = { 'component-settings': 'component-settings', 'app-store-settings': 'app-store-settings', 'app-update': 'app-update', 'app-update-settings': 'app-update-settings' }
+      const routePages = { 'app-store-settings': 'app-store-settings', 'app-update': 'app-update', 'app-update-settings': 'app-update-settings' }
       if (routePages[next]) { $falcon.navTo(routePages[next]); return }
       this.page = next
       if (next === 'local') this.refreshLocal()
       if (next === 'share') this.refreshShare()
       if (next === 'app-manager') this.refreshApps()
-      if (next === 'component-manager') this.refreshComponents()
       if (next === 'app-store') this.refreshAppStore()
-      if (next === 'component-settings' || next === 'app-update-settings') this.loadComponentSettings()
+      if (next === 'app-store-settings') this.loadAppGallerySettings()
       if (next === 'about') this.checkAppUpdate()
     },
     showToast(message) {
@@ -1196,15 +1194,11 @@ export default {
       await this.runComponentScript(script, (Number(timeoutMs) || 90) * 1000 + 30000)
     },
     async setAppStoreChannel(channel) {
-      const next = channel === 'dev' ? 'dev' : 'stable'
+      const next = channel === 'dev' ? 'dev' : 'release'
       if (this.appStoreChannel === next) return
       this.appStoreChannel = next
-      try {
-        const dir = '/userdisk/HyperFile_Data/apps'
-        await fs.mkdir(dir)
-        await fs.writeFile(dir + '/settings.json', JSON.stringify({ channel: next }))
-      } catch (e) {
-        this.appStoreError = '保存应用源频道失败：' + (e && e.message ? e.message : e)
+      try { await this.saveAppGallerySettings() } catch (e) {
+        this.appStoreError = '保存 Apps Gallery 设置失败：' + (e && e.message ? e.message : e)
         return
       }
       await this.refreshAppStore()
@@ -1222,12 +1216,8 @@ export default {
       try {
         const dir = '/userdisk/HyperFile_Data/apps'
         await fs.mkdir(dir)
-        try {
-          const settings = JSON.parse(String(await fs.readFile(dir + '/settings.json') || '{}'))
-          this.appStoreChannel = settings.channel === 'dev' ? 'dev' : 'stable'
-        } catch (e) { this.appStoreChannel = 'stable' }
-        await this.loadComponentSettings()
-        const registryBranch = this.buildBranch === 'master' ? 'master' : 'feature/component-ecosystem'
+        await this.loadAppGallerySettings()
+        const registryBranch = 'feature/hyperapps-runtime'
         const registryPath = dir + '/registry.json'
         const registryUrl = 'https://raw.githubusercontent.com/yizigezi/hyperfile/' + registryBranch + '/apps/registry.json'
         await this.appStoreFetchFile(registryUrl, registryPath, 90)
@@ -1280,14 +1270,14 @@ export default {
                 installed: false
               })
             }
-          } else {
+          } else if (this.appStoreChannel === 'dev') {
             const releasesPath = dir + '/' + repo + '-releases.json'
             await this.appStoreFetchFile('https://api.github.com/repos/' + owner + '/' + repo + '/releases?per_page=30', releasesPath, 90)
             const releases = JSON.parse(String(await fs.readFile(releasesPath) || '[]'))
             if (!Array.isArray(releases)) throw new Error(repo + ' Releases 响应格式无效')
             for (let j = 0; j < releases.length; j++) {
               const release = releases[j]
-              if (!release || release.draft || !!release.prerelease !== (this.appStoreChannel === 'dev')) continue
+              if (!release || release.draft || !release.prerelease || this.appStoreChannel !== 'dev') continue
               const assets = Array.isArray(release.assets) ? release.assets : []
               const manifestAsset = assets.find(asset => asset.name === 'release-manifest.json')
               const checksumAsset = assets.find(asset => asset.name === 'SHA256SUMS')
