@@ -791,7 +791,7 @@ export default {
       appsLoading: false,
       appsError: '',
       toast: '',
-      appVersion: BuildInfo.version || '0.1.0',
+      appVersion: BuildInfo.version || '0.2.0',
       buildBranch: BuildInfo.branch || 'local',
       buildCommit: BuildInfo.commit || 'local',
       buildDate: BuildInfo.builtAt || '—',
