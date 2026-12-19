@@ -1339,6 +1339,20 @@ export default {
           await this.appStoreFetchFile('https://raw.githubusercontent.com/yizigezi/hyperfile/' + componentRegistryBranch + '/components/registry.json', componentRegistryPath, 90)
           const componentRegistry = JSON.parse(String(await fs.readFile(componentRegistryPath) || '{}'))
           const components = Array.isArray(componentRegistry.components) ? componentRegistry.components : []
+          // Migrate the previous component manager's install record into the shared Apps Gallery registry.
+          try {
+            const legacyRecord = JSON.parse(String(await fs.readFile('/userdisk/HyperFile_Data/components/installed.json') || '{}')) || {}
+            const legacyComponent = components.find(item => item && item.id === legacyRecord.id)
+            if (legacyComponent && legacyRecord.commit && !this.appStoreInstalledSources[String(legacyComponent.appId)]) {
+              this.appStoreInstalledSources[String(legacyComponent.appId)] = {
+                repository: 'yizigezi/hyperfile',
+                commit: String(legacyRecord.commit).toLowerCase(),
+                ref: String(legacyRecord.tag || ''),
+                installedAt: legacyRecord.installedAt || ''
+              }
+              await fs.writeFile(installedSourcesPath, JSON.stringify(this.appStoreInstalledSources))
+            }
+          } catch (e) {}
           for (let j = 0; j < components.length; j++) {
             const component = components[j]
             if (!component || !/^[a-z0-9][a-z0-9._-]*$/i.test(String(component.id || '')) ||
@@ -1559,6 +1573,13 @@ export default {
               await fs.writeFile(sourcePath, JSON.stringify(records))
               this.appStoreInstalledSources = records
             } catch (e) {}
+            if (app.sourceType === 'component') {
+              try {
+                const legacyPath = '/userdisk/HyperFile_Data/components/installed.json'
+                const legacy = JSON.parse(String(await fs.readFile(legacyPath) || '{}')) || {}
+                if (legacy.id === app.componentId) await fs.rm(legacyPath)
+              } catch (e) {}
+            }
             this.showToast(app.name + ' 已卸载')
             await this.refreshApps()
             await this.refreshAppStore()
