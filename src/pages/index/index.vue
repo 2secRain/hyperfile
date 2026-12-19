@@ -419,7 +419,7 @@
         <div v-if="appStoreSelected" class="file-detail-panel">
           <div class="file-detail-heading">
             <text class="file-detail-name">{{ appStoreSelected.name }}</text>
-            <text class="file-detail-kind">{{ appStoreSelected.installed ? '已安装' : (appStoreSelected.sourceType === 'release' ? 'Nightly' : 'Release') }}</text>
+            <text class="file-detail-kind">{{ appStoreSelected.installed ? '已安装' : (appStoreSelected.sourceType === 'component' ? 'Nightly 组件' : (appStoreSelected.sourceType === 'release' ? 'Nightly' : 'Release')) }}</text>
           </div>
           <div class="file-detail-tabs">
             <div :class="appStoreDetailTab === 'install' ? 'file-detail-tab file-detail-tab-active' : 'file-detail-tab'" @click="appStoreDetailTab = 'install'"><text :class="appStoreDetailTab === 'install' ? 'file-detail-tab-active-label' : 'file-detail-tab-label'">安装</text></div>
@@ -1334,7 +1334,7 @@ export default {
         }
                 if (this.appStoreChannel === 'dev') {
   // Built-in components are distributed through the same Apps Gallery list.
-          const componentRegistryBranch = this.appStoreChannel === 'dev' ? 'feature/hyperapps-runtime' : 'master'
+          const componentRegistryBranch = 'feature/hyperapps-runtime'
           const componentRegistryPath = dir + '/components-registry.json'
           await this.appStoreFetchFile('https://raw.githubusercontent.com/yizigezi/hyperfile/' + componentRegistryBranch + '/components/registry.json', componentRegistryPath, 90)
           const componentRegistry = JSON.parse(String(await fs.readFile(componentRegistryPath) || '{}'))
