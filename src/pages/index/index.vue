@@ -1332,44 +1332,46 @@ export default {
             if (newestEntry) newestEntry.sourceCommit = await getSourceCommit(owner, repo, newestEntry.sourceRef)
           }
         }
-        // Built-in components are distributed through the same Apps Gallery list.
-        const componentRegistryBranch = this.appStoreChannel === 'dev' ? 'feature/hyperapps-runtime' : 'master'
-        const componentRegistryPath = dir + '/components-registry.json'
-        await this.appStoreFetchFile('https://raw.githubusercontent.com/yizigezi/hyperfile/' + componentRegistryBranch + '/components/registry.json', componentRegistryPath, 90)
-        const componentRegistry = JSON.parse(String(await fs.readFile(componentRegistryPath) || '{}'))
-        const components = Array.isArray(componentRegistry.components) ? componentRegistry.components : []
-        for (let j = 0; j < components.length; j++) {
-          const component = components[j]
-          if (!component || !/^[a-z0-9][a-z0-9._-]*$/i.test(String(component.id || '')) ||
-              !/^[0-9]{16}$/.test(String(component.appId || '')) ||
-              !Array.isArray(component.platforms) || component.platforms.indexOf('youdao-x5') < 0 ||
-              !Array.isArray(component.architectures) || component.architectures.indexOf('armv7hf') < 0) continue
-          const tag = this.appStoreChannel === 'dev' ? component.latestDevTag : component.latestStableTag
-          const commit = String(this.appStoreChannel === 'dev' ? component.latestDevCommit || '' : component.latestStableCommit || '').toLowerCase()
-          if (!tag || !/^[a-f0-9]{40}$/.test(commit)) continue
-          const packageName = String(component.packageAsset || '')
-          if (!/^[^/]+\.amr$/i.test(packageName)) continue
-          const releaseBase = 'https://github.com/yizigezi/hyperfile/releases/download/' + encodeURIComponent(tag) + '/'
-          entries.push({
-            key: 'component:' + component.id,
-            id: String(component.id),
-            name: String(component.name || component.id),
-            description: String(component.description || ''),
-            appid: String(component.appId),
-            version: String(tag),
-            channel: this.appStoreChannel === 'dev' ? 'dev' : 'stable',
-            sourceType: 'component',
-            repository: 'yizigezi/hyperfile',
-            packageName,
-            packageUrl: releaseBase + packageName,
-            manifestUrl: releaseBase + 'release-manifest.json',
-            checksumUrl: releaseBase + 'SHA256SUMS',
-            sourceCommit: commit,
-            sourceRef: tag,
-            componentId: String(component.id),
-            installed: false
-          })
-        }
+                if (this.appStoreChannel === 'dev') {
+  // Built-in components are distributed through the same Apps Gallery list.
+          const componentRegistryBranch = this.appStoreChannel === 'dev' ? 'feature/hyperapps-runtime' : 'master'
+          const componentRegistryPath = dir + '/components-registry.json'
+          await this.appStoreFetchFile('https://raw.githubusercontent.com/yizigezi/hyperfile/' + componentRegistryBranch + '/components/registry.json', componentRegistryPath, 90)
+          const componentRegistry = JSON.parse(String(await fs.readFile(componentRegistryPath) || '{}'))
+          const components = Array.isArray(componentRegistry.components) ? componentRegistry.components : []
+          for (let j = 0; j < components.length; j++) {
+            const component = components[j]
+            if (!component || !/^[a-z0-9][a-z0-9._-]*$/i.test(String(component.id || '')) ||
+                !/^[0-9]{16}$/.test(String(component.appId || '')) ||
+                !Array.isArray(component.platforms) || component.platforms.indexOf('youdao-x5') < 0 ||
+                !Array.isArray(component.architectures) || component.architectures.indexOf('armv7hf') < 0) continue
+            const tag = this.appStoreChannel === 'dev' ? component.latestDevTag : component.latestStableTag
+            const commit = String(this.appStoreChannel === 'dev' ? component.latestDevCommit || '' : component.latestStableCommit || '').toLowerCase()
+            if (!tag || !/^[a-f0-9]{40}$/.test(commit)) continue
+            const packageName = String(component.packageAsset || '')
+            if (!/^[^/]+\.amr$/i.test(packageName)) continue
+            const releaseBase = 'https://github.com/yizigezi/hyperfile/releases/download/' + encodeURIComponent(tag) + '/'
+            entries.push({
+              key: 'component:' + component.id,
+              id: String(component.id),
+              name: String(component.name || component.id),
+              description: String(component.description || ''),
+              appid: String(component.appId),
+              version: String(tag),
+              channel: this.appStoreChannel === 'dev' ? 'dev' : 'stable',
+              sourceType: 'component',
+              repository: 'yizigezi/hyperfile',
+              packageName,
+              packageUrl: releaseBase + packageName,
+              manifestUrl: releaseBase + 'release-manifest.json',
+              checksumUrl: releaseBase + 'SHA256SUMS',
+              sourceCommit: commit,
+              sourceRef: tag,
+              componentId: String(component.id),
+              installed: false
+            })
+          }
+          }
         entries.sort((a, b) => String(b.publishedAt || '').localeCompare(String(a.publishedAt || '')))
         const native = await import('hyperfile_local_ops').then(m => m.default || m)
         const listed = await native.listApps()
