@@ -1196,25 +1196,25 @@ export default {
         } catch (e) {}
         try {
           const legacy = JSON.parse(String(await fs.readFile('/userdisk/HyperFile_Data/components/settings.json') || '{}'))
-          if (legacy.proxyPrefix) settings.proxies = String(legacy.proxyPrefix).split(/\\s+/).filter(Boolean)
+          if (legacy.proxyPrefix) settings.proxies = String(legacy.proxyPrefix).split(/\s+/).filter(Boolean)
         } catch (e) {}
       }
       this.appStoreChannel = settings.channel === 'dev' ? 'dev' : 'release'
       this.appStoreProxyPrefix = Array.isArray(settings.proxies) ? settings.proxies.join(' ') : String(settings.proxies || '')
-      this.appStoreProxyPrefix = this.appStoreProxyPrefix.trim().replace(/\\s+/g, ' ')
+      this.appStoreProxyPrefix = this.appStoreProxyPrefix.trim().replace(/\s+/g, ' ')
       this.componentProxyPrefix = this.appStoreProxyPrefix
       await this.saveAppGallerySettings(false)
     },
     async saveAppGallerySettings() {
       const dir = '/userdisk/HyperApps_Root/config'
       await fs.mkdir(dir)
-      const proxies = String(this.appStoreProxyPrefix || '').trim().split(/\\s+/).filter(Boolean)
+      const proxies = String(this.appStoreProxyPrefix || '').trim().split(/\s+/).filter(Boolean)
       await fs.writeFile(dir + '/apps-gallery.json', JSON.stringify({ channel: this.appStoreChannel, proxies }))
     },
     async appStoreFetchFile(url, outputPath, timeoutMs) {
       const caOption = await this.componentCurlCaOption()
       const command = 'curl ' + caOption + ' --fail --location --silent --show-error --retry 2 --connect-timeout 15 --max-time ' + String(timeoutMs || 90) + ' --proto "=https" --tlsv1.2 --output ' + this.shellQuote(outputPath) + ' '
-      const proxies = String(this.appStoreProxyPrefix || '').split(/\\s+/).filter(Boolean)
+      const proxies = String(this.appStoreProxyPrefix || '').split(/\s+/).filter(Boolean)
       let script = '#!/bin/sh\\nset -eu\\n'
       for (let i = 0; i < proxies.length; i++) {
         const proxyUrl = proxies[i].replace(/\\/+$/, '') + '/' + String(url)
