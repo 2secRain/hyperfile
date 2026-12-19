@@ -1444,14 +1444,14 @@ export default {
               !Array.isArray(manifest.platform) || manifest.platform.indexOf('youdao-x5') < 0 ||
               !Array.isArray(manifest.architecture) || manifest.architecture.indexOf('armv7hf') < 0 ||
               !manifest.build || String(manifest.build.commit || '').toLowerCase() !== String(app.sourceCommit).toLowerCase() ||
-              !manifest.package || manifest.package.asset !== app.packageName) throw new Error('组件身份、通道或设备信息不匹配')
+              String(manifest.package && manifest.package.asset || app.packageName) !== app.packageName) throw new Error('组件身份、通道或设备信息不匹配')
           await updateNotification(noticeId, { message: '正在下载组件安装包…', progress: 48 })
           await this.appStoreFetchFile(app.packageUrl, localPath, 180)
           await updateNotification(noticeId, { message: '正在校验组件 SHA256…', progress: 65 })
           const fileName = localPath.slice(localPath.lastIndexOf('/') + 1)
           const script = '#!/bin/sh\nset -eu\ncd ' + this.shellQuote(dir) + '\n' +
-            'grep -F ' + this.shellQuote(manifest.package.asset) + ' ' + this.shellQuote(checksumPath) + ' >/dev/null || { echo "校验文件缺少安装包记录"; exit 1; }\n' +
-            'EXPECTED="$(awk -v f=' + this.shellQuote(manifest.package.asset) + ' \'$2 == f {print $1; exit}\' ' + this.shellQuote(checksumPath) + ')"\n' +
+            'grep -F ' + this.shellQuote(app.packageName) + ' ' + this.shellQuote(checksumPath) + ' >/dev/null || { echo "校验文件缺少安装包记录"; exit 1; }\n' +
+            'EXPECTED="$(awk -v f=' + this.shellQuote(app.packageName) + ' \'$2 == f {print $1; exit}\' ' + this.shellQuote(checksumPath) + ')"\n' +
             '[ -n "$EXPECTED" ] || { echo "SHA256 记录缺失"; exit 1; }\n' +
             'echo "$EXPECTED  ' + fileName + '" | sha256sum -c -\n'
           await this.runComponentScript(script, 180000)
