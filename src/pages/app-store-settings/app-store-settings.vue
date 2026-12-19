@@ -47,7 +47,7 @@ export default {
       }
       this.channel = value.channel === 'dev' ? 'dev' : 'release'
       this.proxyPrefixes = Array.isArray(value.proxies) ? value.proxies.join(' ') : String(value.proxies || '')
-      this.proxyPrefixes = this.proxyPrefixes.trim().replace(/\\s+/g, ' ')
+      this.proxyPrefixes = this.proxyPrefixes.trim().replace(/\s+/g, ' ')
       await this.save(false)
     },
     async setChannel(value) {
@@ -59,7 +59,7 @@ export default {
         await beginTextEdit({ text: this.proxyPrefixes, placeholder: 'https://gh-proxy.com/ https://ghproxy.net/', maxlength: 1024, autofocus: true, multiLinesEditVisible: false, enterButtonText: '完成' }, (value, error) => {
           if (error) this.status = '输入下载源失败：' + error.message
           else if (typeof value === 'string') {
-            this.proxyPrefixes = value.trim().replace(/\\s+/g, ' ')
+            this.proxyPrefixes = value.trim().replace(/\s+/g, ' ')
             this.save(true)
           }
         })
@@ -68,7 +68,7 @@ export default {
     async save(showStatus) {
       try {
         await fs.mkdir(DIR)
-        const proxies = this.proxyPrefixes.trim().split(/\\s+/).filter(Boolean)
+        const proxies = this.proxyPrefixes.trim().split(/\s+/).filter(Boolean)
         await fs.writeFile(FILE, JSON.stringify({ channel: this.channel, proxies }))
         if (showStatus) this.status = '已保存'
       } catch (e) { this.status = '保存失败：' + (e && e.message ? e.message : e) }
