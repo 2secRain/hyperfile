@@ -1215,12 +1215,12 @@ export default {
       const caOption = await this.componentCurlCaOption()
       const command = 'curl ' + caOption + ' --fail --location --silent --show-error --retry 2 --connect-timeout 15 --max-time ' + String(timeoutMs || 90) + ' --proto "=https" --tlsv1.2 --output ' + this.shellQuote(outputPath) + ' '
       const proxies = String(this.appStoreProxyPrefix || '').split(/\s+/).filter(Boolean)
-      let script = '#!/bin/sh\\nset -eu\\n'
+      let script = '#!/bin/sh\nset -eu\n'
       for (let i = 0; i < proxies.length; i++) {
-        const proxyUrl = proxies[i].replace(/\\/+$/, '') + '/' + String(url)
-        script += 'if ' + command + this.shellQuote(proxyUrl) + '; then exit 0; fi\\n'
+        const proxyUrl = proxies[i].replace(/\/+$/, '') + '/' + String(url)
+        script += 'if ' + command + this.shellQuote(proxyUrl) + '; then exit 0; fi\n'
       }
-      script += command + this.shellQuote(url) + '\\n'
+      script += command + this.shellQuote(url) + '\n'
       await this.runComponentScript(script, (Number(timeoutMs) || 90) * 1000 * (proxies.length + 1) + 30000)
     },
     async setAppStoreChannel(channel) {
