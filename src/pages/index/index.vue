@@ -428,6 +428,7 @@
           <scroller class="file-detail-scroll" scroll-y="true" show-scrollbar="false">
             <div v-if="appStoreDetailTab === 'install'" class="file-open-list">
               <div class="file-open-row" @click="installStoreApp"><image class="file-open-icon" src="/assets/icons/package.png" /><text class="file-open-label">{{ appStoreInstalling ? '正在下载并安装…' : (appStoreSelected.installed ? '重新安装 / 更新' : '下载并安装') }}</text></div>
+              <div v-if="appStoreSelected.installed" class="file-open-row" @click="uninstallStoreApp"><image class="file-open-icon" src="/assets/icons/remove.png" /><text class="file-open-label">卸载</text></div>
               <text class="file-detail-hint">版本：{{ appStoreSelected.version }}</text>
               <text class="file-detail-hint">{{ appStoreSelected.description || '暂无应用简介' }}</text>
               <text class="file-detail-hint">来源：{{ appStoreSelected.repository }}</text>
@@ -439,7 +440,7 @@
               <text class="file-property-label">版本</text><text class="file-property-value">{{ appStoreSelected.version }}</text>
               <text class="file-property-label">平台</text><text class="file-property-value">Youdao X5 · ARMv7HF</text>
               <text class="file-property-label">发布频道</text><text class="file-property-value">{{ appStoreSelected.channel || '通用' }}</text>
-              <text class="file-property-label">来源类型</text><text class="file-property-value">{{ appStoreSelected.sourceType === 'release' ? 'GitHub Release' : '统一应用索引' }}</text>
+              <text class="file-property-label">来源类型</text><text class="file-property-value">{{ appStoreSelected.sourceType === 'component' ? 'HyperApps Component' : (appStoreSelected.sourceType === 'release' ? 'GitHub Dev Release' : 'Release 应用索引') }}</text>
             </div>
           </scroller>
         </div>
@@ -1331,6 +1332,44 @@ export default {
             if (newestEntry) newestEntry.sourceCommit = await getSourceCommit(owner, repo, newestEntry.sourceRef)
           }
         }
+        // Built-in components are distributed through the same Apps Gallery list.
+        const componentRegistryBranch = this.appStoreChannel === 'dev' ? 'feature/hyperapps-runtime' : 'master'
+        const componentRegistryPath = dir + '/components-registry.json'
+        await this.appStoreFetchFile('https://raw.githubusercontent.com/yizigezi/hyperfile/' + componentRegistryBranch + '/components/registry.json', componentRegistryPath, 90)
+        const componentRegistry = JSON.parse(String(await fs.readFile(componentRegistryPath) || '{}'))
+        const components = Array.isArray(componentRegistry.components) ? componentRegistry.components : []
+        for (let j = 0; j < components.length; j++) {
+          const component = components[j]
+          if (!component || !/^[a-z0-9][a-z0-9._-]*$/i.test(String(component.id || '')) ||
+              !/^[0-9]{16}$/.test(String(component.appId || '')) ||
+              !Array.isArray(component.platforms) || component.platforms.indexOf('youdao-x5') < 0 ||
+              !Array.isArray(component.architectures) || component.architectures.indexOf('armv7hf') < 0) continue
+          const tag = this.appStoreChannel === 'dev' ? component.latestDevTag : component.latestStableTag
+          const commit = String(this.appStoreChannel === 'dev' ? component.latestDevCommit || '' : component.latestStableCommit || '').toLowerCase()
+          if (!tag || !/^[a-f0-9]{40}$/.test(commit)) continue
+          const packageName = String(component.packageAsset || '')
+          if (!/^[^/]+\.amr$/i.test(packageName)) continue
+          const releaseBase = 'https://github.com/yizigezi/hyperfile/releases/download/' + encodeURIComponent(tag) + '/'
+          entries.push({
+            key: 'component:' + component.id,
+            id: String(component.id),
+            name: String(component.name || component.id),
+            description: String(component.description || ''),
+            appid: String(component.appId),
+            version: String(tag),
+            channel: this.appStoreChannel === 'dev' ? 'dev' : 'stable',
+            sourceType: 'component',
+            repository: 'yizigezi/hyperfile',
+            packageName,
+            packageUrl: releaseBase + packageName,
+            manifestUrl: releaseBase + 'release-manifest.json',
+            checksumUrl: releaseBase + 'SHA256SUMS',
+            sourceCommit: commit,
+            sourceRef: tag,
+            componentId: String(component.id),
+            installed: false
+          })
+        }
         entries.sort((a, b) => String(b.publishedAt || '').localeCompare(String(a.publishedAt || '')))
         const native = await import('hyperfile_local_ops').then(m => m.default || m)
         const listed = await native.listApps()
@@ -1389,6 +1428,33 @@ export default {
           const packageInfo = await native.amrInfo(localPath)
           if (!packageInfo || String(packageInfo.appid || '') !== app.appid) throw new Error('AMR 内部 App ID 与应用索引不一致')
           if (packageInfo.version && String(packageInfo.version) !== String(app.version)) throw new Error('AMR 内部版本与应用索引不一致')
+        } else if (app.sourceType === 'component') {
+          const manifestPath = dir + '/' + safeName + '-release-manifest.json'
+          const checksumPath = dir + '/' + safeName + '-SHA256SUMS'
+          await updateNotification(noticeId, { message: '正在下载组件清单…', progress: 10 })
+          await this.appStoreFetchFile(app.manifestUrl, manifestPath, 90)
+          await updateNotification(noticeId, { message: '正在下载校验文件…', progress: 25 })
+          await this.appStoreFetchFile(app.checksumUrl, checksumPath, 90)
+          const manifest = JSON.parse(String(await fs.readFile(manifestPath) || '{}'))
+          const expectedChannel = this.appStoreChannel === 'dev' ? 'dev' : 'stable'
+          if (manifest.id !== app.componentId || String(manifest.appId) !== app.appid ||
+              manifest.channel !== expectedChannel ||
+              !Array.isArray(manifest.platform) || manifest.platform.indexOf('youdao-x5') < 0 ||
+              !Array.isArray(manifest.architecture) || manifest.architecture.indexOf('armv7hf') < 0 ||
+              !manifest.build || String(manifest.build.commit || '').toLowerCase() !== String(app.sourceCommit).toLowerCase() ||
+              !manifest.package || manifest.package.asset !== app.packageName) throw new Error('组件身份、通道或设备信息不匹配')
+          await updateNotification(noticeId, { message: '正在下载组件安装包…', progress: 48 })
+          await this.appStoreFetchFile(app.packageUrl, localPath, 180)
+          await updateNotification(noticeId, { message: '正在校验组件 SHA256…', progress: 65 })
+          const fileName = localPath.slice(localPath.lastIndexOf('/') + 1)
+          const script = '#!/bin/sh\nset -eu\ncd ' + this.shellQuote(dir) + '\n' +
+            'grep -F ' + this.shellQuote(manifest.package.asset) + ' ' + this.shellQuote(checksumPath) + ' >/dev/null || { echo "校验文件缺少安装包记录"; exit 1; }\n' +
+            'EXPECTED="$(awk -v f=' + this.shellQuote(manifest.package.asset) + ' \'$2 == f {print $1; exit}\' ' + this.shellQuote(checksumPath) + ')"\n' +
+            '[ -n "$EXPECTED" ] || { echo "SHA256 记录缺失"; exit 1; }\n' +
+            'echo "$EXPECTED  ' + fileName + '" | sha256sum -c -\n'
+          await this.runComponentScript(script, 180000)
+          const packageInfo = await native.amrInfo(localPath)
+          if (!packageInfo || String(packageInfo.appid || '') !== app.appid) throw new Error('AMR 内部 App ID 与组件清单不一致')
         } else {
           const manifestPath = dir + '/release-manifest.json'
           const checksumPath = dir + '/SHA256SUMS'
@@ -1468,6 +1534,39 @@ export default {
       } catch (e) {
         this.appStoreError = '安装失败：' + (e && e.message ? e.message : e)
         if (noticeId) await completeNotification(noticeId, this.appStoreError, true)
+      } finally {
+        this.appStoreInstalling = false
+      }
+    },
+    async uninstallStoreApp() {
+      const app = this.appStoreSelected
+      if (!app || !app.installed || this.appStoreInstalling) return
+      this.appStoreInstalling = true
+      try {
+        const native = await import('hyperfile_local_ops').then(m => m.default || m)
+        const task = await native.uninstallApp(String(app.appid))
+        const deadline = Date.now() + 180000
+        while (Date.now() < deadline) {
+          const result = await native.taskStatus(task.taskId)
+          if (!result.running) {
+            if (Number(result.exitCode) !== 0) throw new Error(String(result.output || '系统卸载器执行失败'))
+            const sourcePath = '/userdisk/HyperFile_Data/apps/installed-sources.json'
+            try {
+              const records = JSON.parse(String(await fs.readFile(sourcePath) || '{}')) || {}
+              delete records[String(app.appid)]
+              await fs.writeFile(sourcePath, JSON.stringify(records))
+              this.appStoreInstalledSources = records
+            } catch (e) {}
+            this.showToast(app.name + ' 已卸载')
+            await this.refreshApps()
+            await this.refreshAppStore()
+            return
+          }
+          await new Promise(resolve => setTimeout(resolve, 500))
+        }
+        throw new Error('卸载任务超时')
+      } catch (e) {
+        this.appStoreError = '卸载失败：' + (e && e.message ? e.message : e)
       } finally {
         this.appStoreInstalling = false
       }
