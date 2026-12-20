@@ -2,43 +2,75 @@
   <div class="app-page">
     <div class="app-topbar">
       <div class="icon-btn" @click="goBack"><image class="material-icon" src="/assets/icons/arrow_back.png" /></div>
-      <text class="app-title">应用源设置</text>
+      <text class="app-title">Apps Gallery 设置</text>
       <div class="top-spacer"></div>
       <div class="icon-btn" @click="openNotifications"><image class="material-icon" src="/assets/icons/history.png" /></div>
     </div>
     <div class="component-settings-card">
-      <text class="section-heading">应用版本通道</text>
-      <text class="setting-description">普通应用按索引版本提供，测试应用按 GitHub Pre-release 提供。</text>
-      <text class="about-channel-label">当前通道：{{ channel === 'dev' ? '测试版' : '稳定版' }}</text>
+      <text class="section-heading">应用通道</text>
       <div class="about-channel-switch">
-        <div :class="channel === 'stable' ? 'about-channel-option about-channel-option-active' : 'about-channel-option'" @click="setChannel('stable')"><text>稳定版</text></div>
-        <div :class="channel === 'dev' ? 'about-channel-option about-channel-option-active' : 'about-channel-option'" @click="setChannel('dev')"><text>测试版</text></div>
+        <div :class="channel === 'release' ? 'about-channel-option about-channel-option-active' : 'about-channel-option'" @click="setChannel('release')"><text :class="channel === 'release' ? 'about-channel-option-label-active' : 'about-channel-option-label'">Release</text></div>
+        <div :class="channel === 'dev' ? 'about-channel-option about-channel-option-active' : 'about-channel-option'" @click="setChannel('dev')"><text :class="channel === 'dev' ? 'about-channel-option-label-active' : 'about-channel-option-label'">Nightly</text></div>
       </div>
+      <div class="setting-divider"></div>
+      <text class="section-heading">下载源</text>
+      <div class="component-settings-value" @click="editProxy"><text>{{ proxyPrefixes || 'GitHub 直连' }}</text></div>
+      <div class="file-operation-button" @click="editProxy"><text class="file-operation-label">修改下载源</text></div>
       <text v-if="status" class="setting-description">{{ status }}</text>
     </div>
   </div>
 </template>
 <script>
 import { fs } from '../../utils/FileSystem/FileSystem.js'
-const DIR = '/userdisk/HyperFile_Data/apps'
-const FILE = DIR + '/settings.json'
+import { beginTextEdit } from '../../utils/FalconTextInput.js'
+const DIR = '/userdisk/HyperApps_Root/config'
+const FILE = DIR + '/apps-gallery.json'
+const OLD_APP = '/userdisk/HyperFile_Data/apps/settings.json'
+const OLD_COMPONENT = '/userdisk/HyperFile_Data/components/settings.json'
 export default {
   name: 'app-store-settings',
-  data() { return { channel: 'stable', status: '' } },
+  data() { return { channel: 'release', proxyPrefixes: '', status: '' } },
   created() { this.load() },
   methods: {
     async load() {
-      try {
-        const value = JSON.parse(String(await fs.readFile(FILE) || '{}'))
-        this.channel = value.channel === 'dev' ? 'dev' : 'stable'
-      } catch (e) { this.channel = 'stable' }
+      let value = {}
+      try { value = JSON.parse(String(await fs.readFile(FILE) || '{}')) || {} } catch (e) {}
+      if (!value.channel && !value.proxies) {
+        try {
+          const old = JSON.parse(String(await fs.readFile(OLD_APP) || '{}'))
+          if (old.channel === 'dev') value.channel = 'dev'
+        } catch (e) {}
+        try {
+          const old = JSON.parse(String(await fs.readFile(OLD_COMPONENT) || '{}'))
+          if (old.proxyPrefix) value.proxies = old.proxyPrefix
+        } catch (e) {}
+      }
+      this.channel = value.channel === 'dev' ? 'dev' : 'release'
+      this.proxyPrefixes = Array.isArray(value.proxies) ? value.proxies.join(' ') : String(value.proxies || '')
+      this.proxyPrefixes = this.proxyPrefixes.trim().replace(/\s+/g, ' ')
+      await this.save(false)
     },
     async setChannel(value) {
-      this.channel = value === 'dev' ? 'dev' : 'stable'
+      this.channel = value === 'dev' ? 'dev' : 'release'
+      await this.save(true)
+    },
+    async editProxy() {
+      try {
+        await beginTextEdit({ text: this.proxyPrefixes, placeholder: 'https://gh-proxy.com/ https://ghproxy.net/', maxlength: 1024, autofocus: true, multiLinesEditVisible: false, enterButtonText: '完成' }, (value, error) => {
+          if (error) this.status = '输入下载源失败：' + error.message
+          else if (typeof value === 'string') {
+            this.proxyPrefixes = value.trim().replace(/\s+/g, ' ')
+            this.save(true)
+          }
+        })
+      } catch (e) { this.status = '无法打开输入法：' + (e && e.message ? e.message : e) }
+    },
+    async save(showStatus) {
       try {
         await fs.mkdir(DIR)
-        await fs.writeFile(FILE, JSON.stringify({ channel: this.channel }))
-        this.status = '已保存应用源通道'
+        const proxies = this.proxyPrefixes.trim().split(/\s+/).filter(Boolean)
+        await fs.writeFile(FILE, JSON.stringify({ channel: this.channel, proxies }))
+        if (showStatus) this.status = '已保存'
       } catch (e) { this.status = '保存失败：' + (e && e.message ? e.message : e) }
     },
     openNotifications() { $falcon.navTo('notifications') },
@@ -49,10 +81,11 @@ export default {
 <style lang="less">
 @import '../../styles/material.less';
 .component-settings-card { margin:18px; padding:18px; border-radius:14px; background-color:@surface-container; }
-.about-channel-label { margin-top:12px; color:@on-surface-variant; font-size:11px; }
 .about-channel-switch { margin-top:6px; flex-direction:row; }
 .about-channel-option { min-width:62px; height:30px; margin-right:6px; padding:0 10px; align-items:center; justify-content:center; border-radius:15px; background-color:@surface-container; }
-.about-channel-option text { color:@on-surface-variant; font-size:11px; }
 .about-channel-option-active { background-color:@primary-container; }
-.about-channel-option-active text { color:@on-primary-container; font-weight:bold; }
+.about-channel-option-label { color:@on-surface-variant; font-size:11px; }
+.about-channel-option-label-active { color:@on-primary-container; font-size:11px; font-weight:bold; }
+.component-settings-value { min-height:38px; margin:12px 0; padding:8px 10px; justify-content:center; border-radius:8px; background-color:@surface; }
+.component-settings-value text { color:@on-surface; font-size:12px; }
 </style>
