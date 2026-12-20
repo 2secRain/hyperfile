@@ -165,6 +165,11 @@
                   <text class="file-operation-label">加入书架</text>
                 </div>
               </div>
+              <div class="file-operation-row" v-if="!selectedEntry.isDirectory && imageExtensions[selectedEntry.extension]">
+                <div class="file-operation-button" @click="SetAsDesktopWallpaper">
+                  <text class="file-operation-label">设为桌面壁纸</text>
+                </div>
+              </div>
               <text v-if="clipboardName" class="file-detail-hint">剪贴板：{{ clipboardName }}</text>
             </div>
           </scroller>
@@ -778,6 +783,7 @@ export default {
       received: 0,
       files: [],
       appEntries: [
+        { name: '桌面', icon: '/assets/icons/apps.png', action: 'desktop' },
         { name: 'Wi-Fi 共享', icon: '/assets/icons/wifi.png', action: 'share' },
         { name: 'Readex 书架', icon: '/assets/icons/menu_book.png', action: 'shelf' },
         { name: '独立阅读器', icon: '/assets/icons/menu_book.png', action: 'standalone-reader' },
@@ -1092,7 +1098,8 @@ export default {
     },
     openApp(app) {
       if (!app) return
-      if (app.action === 'share') this.switchPage('share')
+      if (app.action === 'desktop') $falcon.navTo('desktop')
+      else if (app.action === 'share') this.switchPage('share')
       else if (app.action === 'shelf') this.OpenShelf()
       else if (app.action === 'standalone-reader') $falcon.navTo('falcon://8026111800000011/reader')
       else if (app.action === 'app-manager') this.switchPage('app-manager')
@@ -1746,6 +1753,31 @@ export default {
         this.showToast('加入书架失败：' + (e && e.message ? e.message : e))
       } finally {
         this.paginationLoading = false
+      }
+    },
+    async SetAsDesktopWallpaper() {
+      const entry = this.selectedEntry
+      this.showFileActions = false
+      if (!entry || entry.isDirectory || !entry.path) return
+      try {
+        const ext = String(entry.extension || 'jpg').toLowerCase()
+        const configDir = '/userdisk/HyperApps_Root/config'
+        await fs.mkdir(configDir)
+        const destination = configDir + '/desktop-wallpaper.' + ext
+        if (await fs.exists(destination)) await fs.rm(destination)
+        await copyPath(entry.path, destination)
+        const oldExtensions = ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif']
+        for (let i = 0; i < oldExtensions.length; i++) {
+          const candidate = configDir + '/desktop-wallpaper.' + oldExtensions[i]
+          if (candidate === destination) continue
+          if (await fs.exists(candidate)) {
+            try { await fs.rm(candidate) } catch (e) {}
+          }
+        }
+        await fs.writeFile(configDir + '/desktop.json', JSON.stringify({ wallpaper: destination }))
+        this.showToast('已设为桌面壁纸')
+      } catch (e) {
+        this.showToast('设置壁纸失败：' + (e && e.message ? e.message : e))
       }
     },
     CopyToClipboard() {
