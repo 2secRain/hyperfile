@@ -61,15 +61,70 @@
 - `README.md`：新增"听力宝 E7 Pro 移植"段（uClibc、16bpp 无双缓冲、无 aplay、
   无 VDEC、构建入口、真机待验声明）。
 
+## 竖屏 MIUI 风格桌面（本轮新增）
+
+设备已确认图标全部为**浅色**（实测 PNG 解码统计：settings 亮度 226、folder 237、
+video 238、play_arrow 255、apps 238、menu_book 221；不透明占比 11%–49%），因此走
+**深色磁贴**方向，图标无需重绘即可见。
+
+### 设计约束（重要）
+本仓库**零使用** `box-shadow`/`linear-gradient`/`transition`/`animation`/
+`letter-spacing`，仅 1 处 `transform`。Falcon 是受限 Vue/QuickJS 宿主，不是浏览器，
+参考资料明确"只用当前构建器支持的 CSS 子集，显式 flex-direction，不要假设继承、
+复杂选择器、定位或动画能力"。因此这套 MIUI 风格只用已验证子集实现：
+- 无阴影 → 用**分层深色卡片 + rgba 白色叠加**表达层次（0.06 / 0.09 / 0.14 三档）
+- 无渐变 → 壁纸上叠**纯黑半透明压暗层** `.p-scrim`（rgba(6,6,10,0.62)）保证白字对比
+- MIUI 观感靠：超大字号时钟（82px/行高 86）、大圆角（22–29px）、胶囊按钮、底部通栏 Dock
+
+### 布局（480×640，自上而下）
+| 区块 | 类名 | 尺寸 |
+| --- | --- | --- |
+| 状态栏 | `.p-status` | 480×30（左 HyperApps / 右时刻） |
+| 主时钟 | `.p-hero` | 480×128（`p-hero-time` 82px + 日期·问候语 17px） |
+| 快捷磁贴 | `.p-tiles` | 480×104，5 个 `.p-tile` 82×104，圆角 22 |
+| 分区标题 | `.p-section-head` | 480×34（标题 + 胶囊切换按钮） |
+| 应用网格 | `.p-grid-scroll` | flex:1，每行 4 个 `.p-app` 102×96，圆角 20 |
+| Dock | `.p-dock` | 480×84，4 个 100×58 胶囊，主操作 `#2655ff` |
+| Toast | `.p-toast` | absolute，left 40 / top 552 / 宽 400 |
+
+磁贴图标 34px、应用图标 30px（容器 46px 圆角 14）、Dock 图标 28px。
+
+### 实现方式
+`desktop.vue` 新增**并列的竖屏分支**（`v-if="isPortrait"`），横屏原分支
+（`.stage-main`/`.stage-side`）改为 `v-if="!isPortrait"`，**X5 的 DOM 与样式逐字未动**。
+- `isPortrait`：仅当 `globalThis.$deviceProfile` 存在且 `logicalHeight > logicalWidth`
+  为真。X5 构建不写 `BuildInfo.target` → 无画像 → `false` → 完全走原路径。
+- 几何集中在 `<script>` 顶部：`PORTRAIT_WIDTH/HEIGHT`、`PORTRAIT_SHORTCUTS`、
+  `portraitGeometry()`（读画像，缺失回落 480×640）。
+- `wallpaperStyle` 改为按 `isPortrait` 选目标框（竖屏 480×640 / 横屏 710×254），
+  横屏数值与原式等价。
+- 新增 computed：`dateText`（"12月21日 周一"）、`greeting`（按时段五档）、
+  `shortcuts`、`appGridRows`（竖屏每行 4 个，横屏 2 个）。
+- 新增 methods：`openShortcut`（文件/视频先回主界面 `index`，避免空参进播放页；
+  书架→`shelf`、组件→`component-manager`、设置→`app-store-settings`）、
+  `openNotifications`、`goHome`。
+- 校验：div 39/39 闭合、scroller 2/2、CSS 花括号 67/67、`<script>` 块 `node --check` 通过。
+
+### 顺带修掉的撑破风险
+- `reader.vue` `.toc-panel` `width:720px` → `width:90%; max-width:720px`
+  （竖屏 480 宽下原值直接溢出；X5 上 90%×800=720 与原值一致，无回归）。
+- **未动**：`index.vue:2417` `.welcome-wordmark { width:581px }`。它是
+  `.welcome-page`（`padding:0 54px` → 可用 372px）内的 `flex-shrink:1` 子项，
+  理论上会被压缩而非撑破；且欢迎页属一次性引导流程，无真机不敢盲改。列为待验项。
+
 ## 待做
-1. **桌面页竖屏重排（需真机）**：`desktop.vue` 是整页横屏条带设计 ——
-   `VIEW_WIDTH=710`/`VIEW_HEIGHT=254` 之外，CSS 有 8 处 `710px×254px` 绝对定位层
-   （`.stage-main/.wallpaper-clip/.glass-layer/.dim-layer/.home-layer/…`）与内部
-   十余处基于该条带的坐标。换成竖屏不是改常量，而是重排整页；无设备盲改必然回归。
-   接回设备后按 480×640 重做（建议：条带改为满宽 480 × 约 480 的竖向卡片）。
+1. **其余页面竖屏走查**：桌面已完成，`index.vue`（主界面，页面最重）/`shelf`/
+   `file-text`/`image-viewer`/`video-player` 的横向排布与内边距需接回设备逐页看。
+   写死宽度已扫过：>480 的仅 `index.vue:2417`（581px，可伸缩）与
+   `reader.vue:498`（已修）。
 2. `npm run check` 在 CI 上是否因 `libs/libjsapi_fs.so` 缺失报错，首轮 Actions 验证。
 3. 正式交付前确定 AppID 策略：沿用 `8026111800000002`（保数据、幂等升级）还是
    移植期用独立诊断 AppID（见 E7PRO_PORT.md §5），二者需二选一。
 4. 真机待验（见 E7PRO_PORT.md §4）：软解帧率、`ffmpeg -f alsa` 出声与时钟、
    uClibc 产物能否被宿主加载、`import('fs')` 是否命中内置模块、触控坐标不二次旋转、
-   覆盖安装后旧 native 是否驻留。
+   覆盖安装后旧 native 是否驻留；**竖屏桌面的实际渲染**（字体是否有 MiSans、
+   `letter-spacing` 已撤、`object-fit` 与 `text-overflow` 表现、无 `box-shadow`
+   下层次是否够）同样待验。
+5. 推送仍未完成：本机无 `gh`、无 SSH 密钥、凭据管理器无 GitHub 凭据，
+   上次推送弹窗被取消。提交 `81a0869` 已在本地分支 `feature/e7pro-port`。
+

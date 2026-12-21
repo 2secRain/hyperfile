@@ -1,6 +1,81 @@
 <template>
   <div class="stage-page">
-    <div class="stage-main">
+    <!-- 竖屏机型（如 E7 Pro 480×640）：MIUI 深色风格桌面 -->
+    <div class="p-root" v-if="isPortrait">
+      <div class="p-wallpaper-clip">
+        <image
+          class="p-wallpaper-image"
+          :src="wallpaperSource"
+          :style="wallpaperStyle"
+          @load="onWallpaperLoad"
+          @error="onWallpaperError"
+        />
+      </div>
+      <div class="p-scrim"></div>
+
+      <div class="p-status">
+        <text class="p-status-app desktop-text">HyperApps</text>
+        <text class="p-status-time desktop-text">{{ timeText }}</text>
+      </div>
+
+      <div class="p-hero">
+        <text class="p-hero-time desktop-text">{{ timeText }}</text>
+        <div class="p-hero-sub">
+          <text class="p-hero-date desktop-text">{{ dateText }}</text>
+          <text class="p-hero-dot desktop-text">·</text>
+          <text class="p-hero-greet desktop-text">{{ greeting }}</text>
+        </div>
+      </div>
+
+      <div class="p-tiles">
+        <div class="p-tile" v-for="item in shortcuts" :key="item.key" @click="openShortcut(item)">
+          <image class="p-tile-icon" :src="item.icon" />
+          <text class="p-tile-label desktop-text">{{ item.label }}</text>
+        </div>
+      </div>
+
+      <div class="p-section-head">
+        <text class="p-section-title desktop-text">{{ mode === 'launcher' ? '全部应用' : '已安装应用' }}</text>
+        <div class="p-section-btn" @click="toggleMode">
+          <text class="p-section-btn-text desktop-text">{{ mode === 'launcher' ? '时钟' : '全部' }}</text>
+        </div>
+      </div>
+
+      <scroller class="p-grid-scroll" scroll-y="true" show-scrollbar="false">
+        <div class="p-grid" v-if="appGridRows.length > 0">
+          <div class="p-grid-row" v-for="(row, rowIndex) in appGridRows" :key="rowIndex">
+            <div class="p-app" v-for="app in row" :key="app.appid" @click="launchApp(app)">
+              <div class="p-app-box">
+                <image class="p-app-icon" src="/assets/icons/package.png" />
+              </div>
+              <text class="p-app-name desktop-text">{{ app.name || app.appid }}</text>
+            </div>
+          </div>
+        </div>
+        <text class="p-empty desktop-text" v-else>{{ appsError ? '应用列表读取失败' : '暂无已安装应用' }}</text>
+      </scroller>
+
+      <div class="p-dock">
+        <div class="p-dock-item" @click="refreshApps">
+          <image class="p-dock-icon" src="/assets/icons/refresh.png" />
+        </div>
+        <div class="p-dock-item" @click="loadWallpaper">
+          <image class="p-dock-icon" src="/assets/icons/image.png" />
+        </div>
+        <div class="p-dock-item" @click="openNotifications">
+          <image class="p-dock-icon" src="/assets/icons/info.png" />
+        </div>
+        <div class="p-dock-item p-dock-main" @click="goHome">
+          <image class="p-dock-icon" src="/assets/icons/apps.png" />
+        </div>
+      </div>
+
+      <div class="p-toast" v-if="toast">
+        <text class="p-toast-text desktop-text">{{ toast }}</text>
+      </div>
+    </div>
+
+    <div class="stage-main" v-if="!isPortrait">
       <div class="wallpaper-clip">
         <image
           class="wallpaper-image"
@@ -49,7 +124,7 @@
       </div>
     </div>
 
-    <div class="stage-side">
+    <div class="stage-side" v-if="!isPortrait">
       <div class="side-primary" @click="toggleMode">
         <div class="side-ring-outer">
           <div class="side-ring-inner"></div>
@@ -71,6 +146,27 @@ const VIEW_HEIGHT = 254
 const DEFAULT_DIMENSIONS = { width: 1420, height: 888 }
 const WEEKDAY_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 const WEEKDAY_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
+// 竖屏机型（E7 Pro 480×640）的桌面几何。集中在此处，页面样式只用类名读取，
+// 不散落型号判断。尺寸取自 src/compat/device-profile.js 的画像值，若画像缺失
+// 则退回 480×640（本分支唯一目标机型）。
+const PORTRAIT_WIDTH = 480
+const PORTRAIT_HEIGHT = 640
+const PORTRAIT_SHORTCUTS = [
+  { key: 'files', label: '文件', icon: '/assets/icons/folder.png', page: 'index' },
+  { key: 'shelf', label: '书架', icon: '/assets/icons/menu_book.png', page: 'shelf' },
+  { key: 'video', label: '视频', icon: '/assets/icons/video.png', page: 'index' },
+  { key: 'apps', label: '组件', icon: '/assets/icons/apps.png', page: 'component-manager' },
+  { key: 'settings', label: '设置', icon: '/assets/icons/settings.png', page: 'app-store-settings' },
+]
+
+function portraitGeometry() {
+  const layout = globalThis.$deviceProfile && globalThis.$deviceProfile.layout
+  return {
+    width: (layout && layout.logicalWidth) || PORTRAIT_WIDTH,
+    height: (layout && layout.logicalHeight) || PORTRAIT_HEIGHT,
+  }
+}
 
 function pad2(value) {
   return value < 10 ? '0' + value : String(value)
@@ -170,6 +266,33 @@ export default {
     weekdayCn() {
       return WEEKDAY_CN[this.now.getDay()] || ''
     },
+    // 竖屏判定只看画像的逻辑宽高；X5 无画像 → false → 走原有横屏条带分支。
+    isPortrait() {
+      const geo = portraitGeometry()
+      return Boolean(globalThis.$deviceProfile) && geo.height > geo.width
+    },
+    dateText() {
+      return (this.now.getMonth() + 1) + '月' + this.now.getDate() + '日 ' + (WEEKDAY_CN[this.now.getDay()] || '')
+    },
+    greeting() {
+      const hour = this.now.getHours()
+      if (hour < 6) return '夜深了'
+      if (hour < 11) return '早上好'
+      if (hour < 14) return '中午好'
+      if (hour < 18) return '下午好'
+      return '晚上好'
+    },
+    shortcuts() {
+      return PORTRAIT_SHORTCUTS
+    },
+    appGridRows() {
+      const perRow = this.isPortrait ? 4 : 2
+      const rows = []
+      for (let i = 0; i < this.apps.length; i += perRow) {
+        rows.push(this.apps.slice(i, i + perRow))
+      }
+      return rows
+    },
     appRows() {
       const rows = []
       for (let i = 0; i < this.apps.length; i += 2) {
@@ -179,14 +302,15 @@ export default {
     },
     wallpaperStyle() {
       const dims = this.wallpaperDims || DEFAULT_DIMENSIONS
-      const scale = Math.max(VIEW_WIDTH / dims.width, VIEW_HEIGHT / dims.height)
+      const geo = this.isPortrait ? portraitGeometry() : { width: VIEW_WIDTH, height: VIEW_HEIGHT }
+      const scale = Math.max(geo.width / dims.width, geo.height / dims.height)
       const width = dims.width * scale
       const height = dims.height * scale
       return {
         width: this.formatPx(width),
         height: this.formatPx(height),
-        left: this.formatPx(-(width - VIEW_WIDTH) / 2),
-        top: this.formatPx(-(height - VIEW_HEIGHT) / 2)
+        left: this.formatPx(-(width - geo.width) / 2),
+        top: this.formatPx(-(height - geo.height) / 2)
       }
     }
   },
@@ -238,6 +362,21 @@ export default {
     toggleMode() {
       this.mode = this.mode === 'home' ? 'launcher' : 'home'
       if (this.mode === 'launcher') this.refreshApps()
+    },
+    openShortcut(item) {
+      if (!item || !item.page) return
+      // 视频/文件需要先在主界面选中具体文件，这里统一回主界面，避免空参进入播放页。
+      if (item.key === 'video' || item.key === 'files') {
+        $falcon.navTo('index')
+        return
+      }
+      $falcon.navTo(item.page)
+    },
+    openNotifications() {
+      $falcon.navTo('notifications')
+    },
+    goHome() {
+      $falcon.navTo('index')
     },
     onMusicTap() {
       this.showToast('音乐控制暂未接入')
@@ -608,5 +747,257 @@ export default {
 }
 .desktop-text {
   font-family: "MiSans", "Mi Sans", sans-serif;
+}
+
+/* ================= 竖屏 MIUI 深色风格（E7 Pro 480×640） =================
+   只用本仓库已在真机验证过的样式子集：纯色 + rgba 叠加、显式 flex、大圆角、
+   absolute 定位。X5 分支未使用以下任何类，横屏表现不变。 */
+.p-root {
+  width: 480px;
+  height: 640px;
+  position: relative;
+  flex-direction: column;
+  background-color: #0b0b0f;
+  border-radius: 24px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.p-wallpaper-clip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 480px;
+  height: 640px;
+  border-radius: 24px;
+  overflow: hidden;
+  background-color: #000000;
+}
+.p-wallpaper-image {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 480px;
+  height: 640px;
+}
+/* 压暗层：壁纸上叠纯黑半透明，保证白字对比度（无渐变可用） */
+.p-scrim {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 480px;
+  height: 640px;
+  background-color: rgba(6, 6, 10, 0.62);
+}
+.p-status {
+  position: relative;
+  width: 480px;
+  height: 30px;
+  padding: 0 20px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+.p-status-app {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+  font-weight: bold;
+}
+.p-status-time {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+}
+/* 主时钟：MIUI 特征性超大字号 + 紧行高 */
+.p-hero {
+  position: relative;
+  width: 480px;
+  height: 128px;
+  padding: 0 24px;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+.p-hero-time {
+  color: #FFFFFF;
+  font-size: 82px;
+  font-weight: bold;
+  line-height: 86px;
+}
+.p-hero-sub {
+  margin-top: 4px;
+  height: 24px;
+  flex-direction: row;
+  align-items: center;
+}
+.p-hero-date {
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 17px;
+}
+.p-hero-dot {
+  margin: 0 8px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 17px;
+}
+.p-hero-greet {
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 17px;
+}
+/* 快捷磁贴：4 列，圆角方形容器 + 浅色图标 */
+.p-tiles {
+  position: relative;
+  width: 480px;
+  height: 104px;
+  padding: 0 18px;
+  flex-direction: row;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+.p-tile {
+  width: 82px;
+  height: 104px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 22px;
+  background-color: rgba(255, 255, 255, 0.09);
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.07);
+}
+.p-tile-icon {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+.p-tile-label {
+  margin-top: 9px;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 14px;
+}
+.p-section-head {
+  position: relative;
+  width: 480px;
+  height: 34px;
+  margin-top: 16px;
+  padding: 0 22px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+.p-section-title {
+  color: #FFFFFF;
+  font-size: 19px;
+  font-weight: bold;
+}
+.p-section-btn {
+  min-width: 62px;
+  height: 30px;
+  padding: 0 14px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 15px;
+  background-color: rgba(255, 255, 255, 0.14);
+}
+.p-section-btn-text {
+  color: #FFFFFF;
+  font-size: 14px;
+}
+.p-grid-scroll {
+  width: 480px;
+  height: 0;
+  flex: 1;
+  padding: 0 18px;
+  flex-direction: column;
+}
+.p-grid {
+  width: 444px;
+  flex-direction: column;
+}
+.p-grid-row {
+  width: 444px;
+  height: 96px;
+  margin-bottom: 10px;
+  flex-direction: row;
+  justify-content: space-between;
+}
+.p-app {
+  width: 102px;
+  height: 96px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 20px;
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.p-app-box {
+  width: 46px;
+  height: 46px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.10);
+}
+.p-app-icon {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+.p-app-name {
+  margin-top: 8px;
+  width: 92px;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 13px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.p-empty {
+  margin-top: 20px;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 15px;
+  text-align: center;
+}
+/* Dock：底部通栏胶囊 */
+.p-dock {
+  position: relative;
+  width: 480px;
+  height: 84px;
+  padding: 0 18px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+.p-dock-item {
+  width: 100px;
+  height: 58px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 29px;
+  background-color: rgba(255, 255, 255, 0.10);
+}
+.p-dock-main {
+  background-color: #2655ff;
+}
+.p-dock-icon {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+.p-toast {
+  position: absolute;
+  left: 40px;
+  top: 552px;
+  width: 400px;
+  padding: 10px 16px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 20px;
+  background-color: rgba(0, 0, 0, 0.82);
+}
+.p-toast-text {
+  color: #FFFFFF;
+  font-size: 14px;
+  text-align: center;
 }
 </style>

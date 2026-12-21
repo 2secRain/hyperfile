@@ -495,7 +495,7 @@ export default {
 .reader-layout-right-content { width:76px; min-height:100%; flex-direction:column; align-items:center; justify-content:center; }
 .reader-layout-dialog-host { position:absolute; left:0; right:0; top:0; bottom:0; z-index:40; }
 .reader-panel-mask { position:absolute; left:0; right:0; top:0; bottom:0; background-color:rgba(0,0,0,0.55); align-items:center; justify-content:center; }
-.toc-panel { width:720px; height:224px; max-height:224px; padding:12px; background-color:#202124; flex-direction:column; }
+.toc-panel { width:90%; max-width:720px; height:224px; max-height:224px; padding:12px; background-color:#202124; flex-direction:column; }
 .toc-scroll { width:100%; height:0; flex:1; flex-direction:row; }
 .toc-columns { height:100%; flex-direction:row; }
 .toc-column { width:260px; height:100%; flex-shrink:0; flex-direction:column; padding-right:8px; }
