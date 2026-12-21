@@ -32,7 +32,7 @@
         <scroller
           v-if="binary"
           class="reader-scroll-area source-scroll"
-          :style="{height: warning ? '194px' : '230px'}"
+          :style="sourceScrollStyle"
           scroll-y="true"
           show-scrollbar="false"
         >
@@ -43,7 +43,7 @@
         <scroller
           v-else-if="mode === 'tree' && structuredTree"
           class="reader-scroll-area tree-scroll"
-          :style="{height: warning ? '194px' : '230px'}"
+          :style="sourceScrollStyle"
           scroll-y="true"
           show-scrollbar="false"
         >
@@ -63,7 +63,7 @@
         <scroller
           v-else
           class="reader-scroll-area source-scroll"
-          :style="{height: warning ? '194px' : '230px'}"
+          :style="sourceScrollStyle"
           scroll-y="true"
           show-scrollbar="false"
         >
@@ -109,6 +109,7 @@
 </template>
 
 <script>
+import { textGeometry } from '../../compat/device-profile.js'
 import {
   decodeUtf8,
   flattenTree,
@@ -157,6 +158,13 @@ export default {
     }
   },
   computed: {
+    sourceScrollStyle() {
+      const geometry = textGeometry(globalThis.$deviceProfile)
+      return {
+        width: geometry.width + 'px',
+        height: Math.max(120, geometry.height - (this.warning ? 36 : 0)) + 'px'
+      }
+    },
     language() {
       return languageForExtension(this.extension)
     },

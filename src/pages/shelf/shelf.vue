@@ -18,8 +18,8 @@
     <div class="local-status" v-if="loading || books.length === 0">
       <text class="empty-text">{{ loading ? '正在读取书架…' : '书架空空的，在文件操作里把 TXT、EPUB 或 UMD 加入书架吧' }}</text>
     </div>
-    <div v-else class="shelf-content">
-      <scroller class="shelf-book-list" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
+    <div v-else class="shelf-content" :style="shelfContentStyle">
+      <scroller class="shelf-book-list" :style="bookListStyle" scroll-direction="horizontal" show-scrollbar="false">
         <div :class="bookCardClass(book)" v-for="book in books" :key="book.id" @click="selectBook(book)">
           <div class="local-card-cover">
             <image class="local-card-icon" src="/assets/icons/text.png" />
@@ -31,7 +31,7 @@
         </div>
       </scroller>
 
-      <div v-if="selectedBook" class="shelf-detail-panel">
+      <div v-if="selectedBook" class="shelf-detail-panel" :style="detailPanelStyle">
         <scroller class="shelf-detail-scroll" scroll-y="true" show-scrollbar="false">
           <text class="shelf-detail-title">{{ selectedBook.name }}</text>
           <text class="shelf-detail-meta">{{ selectedBook.format || 'TXT' }} · {{ selectedBook.pageCount }} 页</text>
@@ -90,6 +90,34 @@ export default {
       refreshPromise: null,
       removeTarget: null,
       toast: ''
+    }
+  },
+  computed: {
+    isPortrait() {
+      const layout = globalThis.$deviceProfile && globalThis.$deviceProfile.layout
+      return Boolean(layout) && layout.logicalHeight > layout.logicalWidth
+    },
+    shelfContentStyle() {
+      return this.isPortrait ? { flexDirection: 'column' } : {}
+    },
+    bookListStyle() {
+      if (!this.isPortrait) return { flexDirection: 'row' }
+      return {
+        width: '100%',
+        height: this.selectedBook ? '200px' : '0px',
+        flex: this.selectedBook ? 'none' : 1,
+        flexDirection: 'row'
+      }
+    },
+    detailPanelStyle() {
+      if (!this.isPortrait) return {}
+      return {
+        width: '100%',
+        height: '0px',
+        flex: 1,
+        marginLeft: '0px',
+        marginTop: '8px'
+      }
     }
   },
   created() {

@@ -1,69 +1,69 @@
 <template>
   <div class="app-page">
-    <div class="welcome-page" v-if="page === 'welcome'">
+    <div class="welcome-page" v-if="page === 'welcome'" :style="welcomePageStyle">
       <div class="welcome-content">
-        <div class="welcome-wordmark">
-          <text class="welcome-word-hyper">Hyper</text>
-          <text class="welcome-word-apps">Apps</text>
+        <div class="welcome-wordmark" :style="welcomeWordmarkStyle">
+          <text class="welcome-word-hyper" :style="welcomeWordStyle">Hyper</text>
+          <text class="welcome-word-apps" :style="welcomeWordStyle">Apps</text>
         </div>
-        <div class="welcome-next" @click="finishFirstLaunch">
-          <image class="welcome-next-icon" src="/assets/icons/chevron_right.png" />
+        <div class="welcome-next" :style="welcomeNextStyle" @click="finishFirstLaunch">
+          <image class="welcome-next-icon" :style="welcomeNextIconStyle" src="/assets/icons/chevron_right.png" />
         </div>
       </div>
     </div>
-    <div class="app-topbar" v-else>
-      <text class="app-title">HyperApps</text>
-      <div class="nav-segment">
-        <div :class="page === 'local' ? 'nav-item nav-item-active' : 'nav-item'" @click="switchPage('local')">
-          <text :class="page === 'local' ? 'nav-label nav-label-active' : 'nav-label'">本地文件</text>
+    <div class="app-topbar" v-else :style="topbarStyle">
+      <text class="app-title" v-if="!isPortrait">HyperApps</text>
+      <div class="nav-segment" :style="navSegmentStyle">
+        <div :class="page === 'local' ? 'nav-item nav-item-active' : 'nav-item'" :style="navItemStyle" @click="switchPage('local')">
+          <text :class="page === 'local' ? 'nav-label nav-label-active' : 'nav-label'" :style="navLabelStyle">本地文件</text>
         </div>
-        <div :class="(page === 'settings' || page === 'about' || page === 'app-update' || page === 'app-update-settings') ? 'nav-item nav-item-active' : 'nav-item'" @click="switchPage('settings')">
-          <text :class="(page === 'settings' || page === 'about' || page === 'app-update' || page === 'app-update-settings') ? 'nav-label nav-label-active' : 'nav-label'">设置</text>
+        <div :class="(page === 'settings' || page === 'about' || page === 'app-update' || page === 'app-update-settings') ? 'nav-item nav-item-active' : 'nav-item'" :style="navItemStyle" @click="switchPage('settings')">
+          <text :class="(page === 'settings' || page === 'about' || page === 'app-update' || page === 'app-update-settings') ? 'nav-label nav-label-active' : 'nav-label'" :style="navLabelStyle">设置</text>
         </div>
-        <div :class="(page === 'apps' || page === 'app-manager' || page === 'component-manager' || page === 'component-settings' || page === 'app-store' || page === 'app-store-settings') ? 'nav-item nav-item-active' : 'nav-item'" @click="switchPage('apps')">
-          <text :class="(page === 'apps' || page === 'app-manager' || page === 'component-manager' || page === 'component-settings' || page === 'app-store' || page === 'app-store-settings') ? 'nav-label nav-label-active' : 'nav-label'">应用</text>
+        <div :class="(page === 'apps' || page === 'app-manager' || page === 'component-manager' || page === 'component-settings' || page === 'app-store' || page === 'app-store-settings') ? 'nav-item nav-item-active' : 'nav-item'" :style="navItemStyle" @click="switchPage('apps')">
+          <text :class="(page === 'apps' || page === 'app-manager' || page === 'component-manager' || page === 'component-settings' || page === 'app-store' || page === 'app-store-settings') ? 'nav-label nav-label-active' : 'nav-label'" :style="navLabelStyle">应用</text>
         </div>
       </div>
-      <text class="path-label" v-if="page === 'local'">{{ currentPath }}</text>
-      <text class="entry-count" v-if="page === 'local'">{{ entries.length }} 项</text>
+      <text class="path-label" v-if="page === 'local'" :style="pathLabelStyle">{{ currentPath }}</text>
+      <text class="entry-count" v-if="page === 'local'" :style="entryCountStyle">{{ entries.length }} 项</text>
       <div class="top-spacer"></div>
-      <div class="icon-btn" v-if="page === 'local' && currentPath !== '/'" @click="goParent">
+      <div class="icon-btn" v-if="page === 'local' && currentPath !== '/'" :style="topbarIconStyle" @click="goParent">
         <image class="material-icon" src="/assets/icons/arrow_upward.png" />
       </div>
-      <div class="icon-btn gap-left" v-if="page === 'local'" @click="refreshLocal">
+      <div class="icon-btn gap-left" v-if="page === 'local'" :style="topbarIconStyle" @click="refreshLocal">
         <image class="material-icon" src="/assets/icons/refresh.png" />
       </div>
-      <div class="icon-btn gap-left" v-if="page === 'share'" @click="refreshShare">
+      <div class="icon-btn gap-left" v-if="page === 'share'" :style="topbarIconStyle" @click="refreshShare">
         <image class="material-icon" src="/assets/icons/refresh.png" />
       </div>
-      <div class="icon-btn gap-left" v-if="page === 'app-manager'" @click="switchPage('apps')">
+      <div class="icon-btn gap-left" v-if="page === 'app-manager'" :style="topbarIconStyle" @click="switchPage('apps')">
         <image class="material-icon" src="/assets/icons/arrow_back.png" />
       </div>
-      <div class="icon-btn gap-left" v-if="page === 'app-manager'" @click="refreshApps">
+      <div class="icon-btn gap-left" v-if="page === 'app-manager'" :style="topbarIconStyle" @click="refreshApps">
         <image class="material-icon" src="/assets/icons/refresh.png" />
       </div>
-      <div class="icon-btn gap-left" v-if="page === 'app-manager'" @click="openAppInstall">
+      <div class="icon-btn gap-left" v-if="page === 'app-manager'" :style="topbarIconStyle" @click="openAppInstall">
         <image class="material-icon" src="/assets/icons/add.png" />
       </div>
-      <div class="icon-btn gap-left" v-if="page === 'component-manager'" @click="switchPage('apps')">
+      <div class="icon-btn gap-left" v-if="page === 'component-manager'" :style="topbarIconStyle" @click="switchPage('apps')">
         <image class="material-icon" src="/assets/icons/arrow_back.png" />
       </div>
-      <div class="icon-btn gap-left" v-if="page === 'component-manager'" @click="refreshComponents">
+      <div class="icon-btn gap-left" v-if="page === 'component-manager'" :style="topbarIconStyle" @click="refreshComponents">
         <image class="material-icon" src="/assets/icons/refresh.png" />
       </div>
-      <div class="icon-btn gap-left" v-if="page === 'component-manager'" @click="$falcon.navTo('component-settings')">
+      <div class="icon-btn gap-left" v-if="page === 'component-manager'" :style="topbarIconStyle" @click="$falcon.navTo('component-settings')">
         <image class="material-icon" src="/assets/icons/settings.png" />
       </div>
-      <div class="icon-btn gap-left" v-if="page === 'app-store'" @click="switchPage('apps')">
+      <div class="icon-btn gap-left" v-if="page === 'app-store'" :style="topbarIconStyle" @click="switchPage('apps')">
         <image class="material-icon" src="/assets/icons/arrow_back.png" />
       </div>
-      <div class="icon-btn gap-left" v-if="page === 'app-store'" @click="refreshAppStore">
+      <div class="icon-btn gap-left" v-if="page === 'app-store'" :style="topbarIconStyle" @click="refreshAppStore">
         <image class="material-icon" src="/assets/icons/refresh.png" />
       </div>
-      <div class="icon-btn gap-left" v-if="page === 'app-store'" @click="$falcon.navTo('app-store-settings')">
+      <div class="icon-btn gap-left" v-if="page === 'app-store'" :style="topbarIconStyle" @click="$falcon.navTo('app-store-settings')">
         <image class="material-icon" src="/assets/icons/settings.png" />
       </div>
-      <div class="icon-btn gap-left" v-if="page !== 'welcome'" @click="openNotifications">
+      <div class="icon-btn gap-left" v-if="page !== 'welcome'" :style="topbarIconStyle" @click="openNotifications">
         <image class="material-icon" src="/assets/icons/history.png" />
       </div>
     </div>
@@ -75,8 +75,8 @@
         <text v-else-if="localError" class="error-text">{{ localError }}</text>
         <text v-else class="empty-text">此目录为空</text>
       </div>
-      <div v-else class="local-browser">
-        <scroller class="local-shelf" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
+      <div v-else :class="localBrowserClass">
+        <scroller :class="localShelfClass" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
           <div :class="entryCardClass(entry)" v-for="entry in entries" :key="entry.path" @click="openLocalEntry(entry)">
             <div :class="entry.isDirectory ? 'local-card-folder' : 'local-card-cover'">
               <image class="local-card-icon" :src="iconFor(entry)" />
@@ -85,7 +85,7 @@
             <text class="local-card-meta">{{ entry.isDirectory ? '文件夹' : formatSize(entry.size) }}</text>
           </div>
         </scroller>
-        <div v-if="showFileActions && selectedEntry" class="file-detail-panel">
+        <div v-if="showFileActions && selectedEntry" :class="fileDetailPanelClass">
           <div class="file-detail-heading">
             <text class="file-detail-name">{{ selectedEntry.name }}</text>
             <text class="file-detail-kind">{{ selectedEntry.isDirectory ? '文件夹' : (selectedEntry.extension || '文件') }}</text>
@@ -310,8 +310,8 @@
       <div v-else-if="installedApps.length === 0" class="local-status">
         <text class="empty-text">没有已安装的应用</text>
       </div>
-      <div v-else class="local-browser">
-        <scroller class="local-shelf" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
+      <div v-else :class="localBrowserClass">
+        <scroller :class="localShelfClass" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
           <div :class="managedAppCardClass(app)" v-for="app in appManagerEntries" :key="managedEntryKey(app)" @click="selectManagedEntry(app)">
             <div class="local-card-cover">
               <image class="local-card-icon" :src="managedEntryIcon(app)" />
@@ -322,7 +322,7 @@
             <text class="local-card-meta">{{ managedEntryMeta(app) }}</text>
           </div>
         </scroller>
-        <div v-if="selectedManagedApp" class="file-detail-panel">
+        <div v-if="selectedManagedApp" :class="fileDetailPanelClass">
           <div class="file-detail-heading">
             <text class="file-detail-name">{{ selectedManagedApp.name || selectedManagedApp.appid }}</text>
             <text class="file-detail-kind">已安装应用</text>
@@ -372,15 +372,15 @@
       <div v-if="componentLoading" class="local-status"><text class="empty-text">正在获取组件列表…</text></div>
       <div v-else-if="componentError" class="local-status"><text class="error-text">{{ componentError }}</text></div>
       <div v-else-if="componentReleases.length === 0" class="local-status"><text class="empty-text">暂无可用组件版本</text></div>
-      <div v-else class="local-browser">
-        <scroller class="local-shelf" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
+      <div v-else :class="localBrowserClass">
+        <scroller :class="localShelfClass" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
           <div :class="componentSelected && componentSelected.id === release.id ? 'local-file-card local-file-card-selected' : 'local-file-card'" v-for="release in componentReleases" :key="release.id" @click="selectComponentRelease(release)">
             <div class="local-card-cover"><image class="local-card-icon" src="/assets/icons/package.png" /></div>
             <div class="local-card-name-viewport"><text class="local-card-name">Video Player</text></div>
             <text class="local-card-meta">{{ release.tag_name }}</text>
           </div>
         </scroller>
-        <div v-if="componentSelected" class="file-detail-panel">
+        <div v-if="componentSelected" :class="fileDetailPanelClass">
           <div class="file-detail-heading">
             <text class="file-detail-name">Video Player</text>
             <text class="file-detail-kind">{{ componentInstalled ? '已安装组件' : '可安装组件' }}</text>
@@ -413,15 +413,15 @@
       <div v-if="appStoreLoading" class="local-status"><text class="empty-text">正在读取 Apps Gallery…</text></div>
       <div v-else-if="appStoreError" class="local-status"><text class="error-text">{{ appStoreError }}</text></div>
       <div v-else-if="appStoreEntries.length === 0" class="local-status"><text class="empty-text">{{ appStoreStatus || '当前频道暂无可用应用' }}</text></div>
-      <div v-else class="local-browser">
-        <scroller class="local-shelf" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
+      <div v-else :class="localBrowserClass">
+        <scroller :class="localShelfClass" :style="{flexDirection: 'row'}" scroll-direction="horizontal" show-scrollbar="false">
           <div :class="appStoreSelected && appStoreSelected.key === app.key ? 'local-file-card local-file-card-selected' : 'local-file-card'" v-for="app in appStoreEntries" :key="app.key" @click="selectStoreApp(app)">
             <div class="local-card-cover"><image class="local-card-icon" src="/assets/icons/package.png" /></div>
             <div class="local-card-name-viewport"><text class="local-card-name">{{ app.name }}</text></div>
             <text class="local-card-meta">{{ app.version }} · {{ app.sourceType === 'release' ? 'Nightly' : 'Release' }}</text>
           </div>
         </scroller>
-        <div v-if="appStoreSelected" class="file-detail-panel">
+        <div v-if="appStoreSelected" :class="fileDetailPanelClass">
           <div class="file-detail-heading">
             <text class="file-detail-name">{{ appStoreSelected.name }}</text>
             <text class="file-detail-kind">{{ appStoreSelected.installed ? '已安装' : (appStoreSelected.sourceType === 'component' ? 'Nightly 组件' : (appStoreSelected.sourceType === 'release' ? 'Nightly' : 'Release')) }}</text>
@@ -456,8 +456,8 @@
 
 
 
-    <div class="page-body about-body" v-else-if="page === 'about'">
-      <div class="about-left">
+    <div :class="aboutBodyClass" v-else-if="page === 'about'">
+      <div :class="aboutLeftClass">
         <div class="about-wordmark" :style="{flexDirection: 'row'}">
           <text class="about-word-hyper">Hyper</text>
           <text class="about-word-file">Apps</text>
@@ -465,7 +465,7 @@
         <text class="about-version">版本 {{ appVersion }}</text>
         <text class="about-update-status" @click="$falcon.navTo('app-update')">{{ updateStatus === 'checking' ? '正在检测更新…' : (updateStatus === 'available' ? '发现新版本，点击查看详情' : (updateStatus === 'current' ? '已是最新版本，查看更新信息' : (updateStatus === 'error' ? '检测更新失败，点击重试' : '点击检查更新'))) }}</text>
       </div>
-      <div class="about-right-panel">
+      <div :class="aboutRightPanelClass">
         <scroller class="about-info-scroll" scroll-y="true" show-scrollbar="false">
           <div class="about-info-content">
             <div class="about-info-row" :style="{flexDirection: 'row'}">
@@ -509,7 +509,7 @@
     </div>
 
     <div class="dialog-mask" v-if="showMovePicker">
-      <div class="dialog-card move-picker-card">
+      <div class="dialog-card move-picker-card" :style="movePickerStyle">
         <text class="dialog-title">移动到文件夹</text>
         <text class="dialog-description">{{ moveTargetPath }}</text>
         <div class="move-picker-toolbar">
@@ -537,7 +537,7 @@
     </div>
 
     <div class="dialog-mask" v-if="showRename">
-      <div class="dialog-card">
+      <div class="dialog-card" :style="dialogCardStyle">
         <text class="dialog-title">重命名</text>
         <div class="text-input" @click="EditRename">
           <text :class="renameValue ? 'text-input-value' : 'text-input-placeholder'">{{ renameValue || '点击输入新文件名' }}</text>
@@ -554,7 +554,7 @@
     </div>
 
     <div class="dialog-mask" v-if="showDelete">
-      <div class="dialog-card">
+      <div class="dialog-card" :style="dialogCardStyle">
         <text class="dialog-title">删除文件</text>
         <text class="dialog-description">确认删除《{{ selectedEntry ? selectedEntry.name : '' }}》？删除后无法恢复。</text>
         <div class="dialog-actions">
@@ -569,7 +569,7 @@
     </div>
 
     <div class="dialog-mask" v-if="showInstallConfirm">
-      <div class="dialog-card">
+      <div class="dialog-card" :style="dialogCardStyle">
         <text class="dialog-title">{{ isPendingSelfUpdate ? '更新 HyperFile' : '安装应用' }}</text>
         <text v-if="isPendingSelfUpdate" class="dialog-description">
           已识别为当前 HyperFile。确认后将由独立更新器替换应用，完成后自动重新启动。
@@ -595,7 +595,7 @@
     </div>
 
     <div class="dialog-mask" v-if="showAppUninstallConfirm">
-      <div class="dialog-card">
+      <div class="dialog-card" :style="dialogCardStyle">
         <text class="dialog-title">卸载应用</text>
         <text class="dialog-description">确认卸载 {{ selectedApp ? (selectedApp.name || selectedApp.appid) : '' }}？此操作无法撤销。</text>
         <text class="dialog-description" v-if="selectedApp">App ID：{{ selectedApp.appid }}</text>
@@ -611,7 +611,7 @@
     </div>
 
     <div class="dialog-mask" v-if="showScriptConfirm">
-      <div class="dialog-card">
+      <div class="dialog-card" :style="dialogCardStyle">
         <text class="dialog-title">运行 Shell 脚本</text>
         <text class="dialog-description">安全提示：脚本会以当前应用权限执行系统命令，可能修改或删除文件、改变系统设置。只运行你自己编写或确认可信的脚本。</text>
         <text class="dialog-path">{{ pendingScriptPath }}</text>
@@ -643,7 +643,7 @@
     </div>
 
     <div class="dialog-mask" v-if="showSetupConfirm">
-      <div class="dialog-card">
+      <div class="dialog-card" :style="dialogCardStyle">
         <text class="dialog-title">首次配置共享服务</text>
         <text class="dialog-description">需要先将独立 HTTP 服务程序复制到设备并设置执行权限。此步骤不会立即启动服务。</text>
         <text class="dialog-path">/userdisk/HyperFile/hyperfile-httpd</text>
@@ -881,6 +881,76 @@ export default {
   onShow() { if (this && this.initializePage) this.initializePage() },
   onHide() { if (this && this.lastPathRestored) this.saveLastPath() },
   computed: {
+    isPortrait() {
+      const layout = globalThis.$deviceProfile && globalThis.$deviceProfile.layout
+      return Boolean(layout) && layout.logicalHeight > layout.logicalWidth
+    },
+    welcomePageStyle() {
+      return this.isPortrait ? { padding: '0 24px' } : {}
+    },
+    welcomeWordmarkStyle() {
+      return this.isPortrait ? { width: '0px', flex: 1 } : {}
+    },
+    welcomeWordStyle() {
+      return this.isPortrait ? { fontSize: '36px' } : {}
+    },
+    welcomeNextStyle() {
+      return this.isPortrait
+        ? { width: '72px', height: '72px', borderRadius: '24px', marginLeft: '6px' }
+        : {}
+    },
+    welcomeNextIconStyle() {
+      return this.isPortrait ? { width: '36px', height: '36px' } : {}
+    },
+    localBrowserClass() {
+      return this.isPortrait ? 'local-browser local-browser-portrait' : 'local-browser'
+    },
+    localShelfClass() {
+      return this.isPortrait ? 'local-shelf local-shelf-portrait' : 'local-shelf'
+    },
+    fileDetailPanelClass() {
+      return this.isPortrait ? 'file-detail-panel file-detail-panel-portrait' : 'file-detail-panel'
+    },
+    aboutBodyClass() {
+      return this.isPortrait ? 'page-body about-body about-body-portrait' : 'page-body about-body'
+    },
+    aboutLeftClass() {
+      return this.isPortrait ? 'about-left about-left-portrait' : 'about-left'
+    },
+    aboutRightPanelClass() {
+      return this.isPortrait ? 'about-right-panel about-right-panel-portrait' : 'about-right-panel'
+    },
+    dialogCardStyle() {
+      return this.isPortrait ? { width: '360px', padding: '16px' } : {}
+    },
+    movePickerStyle() {
+      return this.isPortrait ? { width: '360px', height: '280px', padding: '16px' } : {}
+    },
+    topbarStyle() {
+      return this.isPortrait ? { height: '54px', padding: '4px 8px' } : {}
+    },
+    navSegmentStyle() {
+      return this.isPortrait ? { height: '38px', padding: '2px' } : {}
+    },
+    navItemStyle() {
+      return this.isPortrait
+        ? { width: '64px', minWidth: '64px', height: '34px', padding: '0 4px', marginRight: '2px' }
+        : {}
+    },
+    navLabelStyle() {
+      return this.isPortrait ? { fontSize: '12px' } : {}
+    },
+    topbarIconStyle() {
+      return this.isPortrait
+        ? { width: '36px', height: '36px', borderRadius: '18px', marginLeft: '4px' }
+        : {}
+    },
+    pathLabelStyle() {
+      return this.isPortrait ? { fontSize: '11px', marginLeft: '6px' } : {}
+    },
+    entryCountStyle() {
+      return this.isPortrait ? { fontSize: '11px', marginLeft: '4px' } : {}
+    },
     isPendingSelfUpdate() {
       return !!this.pendingInstallInfo &&
         this.pendingInstallInfo.appid === HYPERFILE_APP_ID
@@ -2420,6 +2490,13 @@ export default {
 .welcome-word-apps { color:#2655ff; }
 .welcome-next { width:100px; height:100px; margin-left:10px; flex-shrink:0; align-items:center; justify-content:center; border-radius:35px; background-color:#2655ff; }
 .welcome-next-icon { width:50px; height:50px; object-fit:contain; }
+
+.local-browser-portrait { flex-direction:column; }
+.local-shelf-portrait { width:100%; height:0; flex:1; padding:0 8px; flex-direction:row; }
+.file-detail-panel-portrait { width:100%; height:260px; flex-shrink:0; margin-left:0; margin-top:8px; }
+.about-body-portrait { flex-direction:column; }
+.about-left-portrait { width:100%; height:152px; flex-shrink:0; padding-left:8px; }
+.about-right-panel-portrait { width:100%; height:0; flex:1; padding:8px; }
 
 .app-store-body { flex-direction:column; }
 .app-store-toolbar { min-height:52px; padding:6px 16px; flex-direction:row; align-items:center; justify-content:space-between; background-color:@surface-container-low; }

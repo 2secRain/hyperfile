@@ -16,7 +16,7 @@
         <text class="image-error-title">无法打开图片</text>
         <text class="image-error-message">{{ error }}</text>
       </div>
-      <scroller v-else class="reader-scroll-area image-scroll-area" scroll-x="true" scroll-y="true" show-scrollbar="false">
+      <scroller v-else class="reader-scroll-area image-scroll-area" :style="imageAreaStyle" scroll-x="true" scroll-y="true" show-scrollbar="false">
         <image
           class="image-content"
           :src="imageSource"
@@ -43,6 +43,7 @@
 
 <script>
 import { fs } from '../../utils/FileSystem/FileSystem.js'
+import { textGeometry } from '../../compat/device-profile.js'
 
 function isDirectory(stat) {
   if (!stat) return false
@@ -65,8 +66,15 @@ export default {
     }
   },
   computed: {
+    imageAreaStyle() {
+      const geometry = textGeometry(globalThis.$deviceProfile)
+      return {
+        width: geometry.width + 'px',
+        height: geometry.height + 'px'
+      }
+    },
     imageWidth() {
-      return Math.round(624 * this.zoom) + 'px'
+      return Math.round(textGeometry(globalThis.$deviceProfile).width * this.zoom) + 'px'
     }
   },
   methods: {

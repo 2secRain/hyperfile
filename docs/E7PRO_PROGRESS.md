@@ -108,16 +108,17 @@ video 238、play_arrow 255、apps 238、menu_book 221；不透明占比 11%–49
 ### 顺带修掉的撑破风险
 - `reader.vue` `.toc-panel` `width:720px` → `width:90%; max-width:720px`
   （竖屏 480 宽下原值直接溢出；X5 上 90%×800=720 与原值一致，无回归）。
-- **未动**：`index.vue:2417` `.welcome-wordmark { width:581px }`。它是
-  `.welcome-page`（`padding:0 54px` → 可用 372px）内的 `flex-shrink:1` 子项，
-  理论上会被压缩而非撑破；且欢迎页属一次性引导流程，无真机不敢盲改。列为待验项。
+- 欢迎页保留 X5 原始布局；竖屏时通过动态样式收窄内边距、字标与确认按钮，
+  不再依赖 581px 字标在小屏上自动收缩。
 
 ## 待做
-1. **其余页面竖屏走查**：桌面已完成，`index.vue`（主界面，页面最重）/`shelf`/
-   `file-text`/`image-viewer`/`video-player` 的横向排布与内边距需接回设备逐页看。
-   写死宽度已扫过：>480 的仅 `index.vue:2417`（581px，可伸缩）与
-   `reader.vue:498`（已修）。
-2. `npm run check` 在 CI 上是否因 `libs/libjsapi_fs.so` 缺失报错，首轮 Actions 验证。
+1. **其余页面竖屏真机走查**：主界面导航、文件/应用管理详情面板、确认对话框和关于页
+   已加入竖屏布局；书架改为上方书籍列表、下方详情；阅读器、文本查看器和图片查看器
+   的内容宽高按设备画像计算（X5 仍为 624×230）；视频播放器增加竖屏上下控制栏与居中
+   视频区域，仍需真机确认画面与触控坐标。
+2. `npm run check` 仍待 CI 首轮验证是否因 `libs/libjsapi_fs.so` 缺失报错；本机在 Node.js
+   26.13.1 下被全局 `aiot-cli` 的 `http_parser` 依赖错误提前阻断，改动页脚本语法检查与
+   X5/E7 Pro 几何断言已通过。
 3. 正式交付前确定 AppID 策略：沿用 `8026111800000002`（保数据、幂等升级）还是
    移植期用独立诊断 AppID（见 E7PRO_PORT.md §5），二者需二选一。
 4. 真机待验（见 E7PRO_PORT.md §4）：软解帧率、`ffmpeg -f alsa` 出声与时钟、

@@ -1,24 +1,31 @@
 <template>
-  <div class="video-player-page video-layout">
-    <div class="video-layout-back"><div class="video-layout-back-content">
+  <div :class="videoLayoutClass">
+    <div class="video-portrait-header" v-if="isPortrait">
+      <div class="rail-button back-button video-portrait-back-button" @click="goBack">
+        <image class="material-icon" src="/assets/icons/arrow_back.png" />
+      </div>
+      <text class="video-portrait-title">{{ fileName || '视频' }}</text>
+      <text class="video-portrait-time">{{ timeText }}</text>
+    </div>
+    <div class="video-layout-back" v-if="!isPortrait"><div class="video-layout-back-content">
       <div class="rail-button back-button" @click="goBack">
         <image class="material-icon" src="/assets/icons/arrow_back.png" />
       </div>
     </div></div>
-    <div class="video-layout-left"><scroller class="video-layout-left-scroll" scroll-y="true" show-scrollbar="false"><div class="video-layout-left-content"><div class="video-layout-left-items">
+    <div class="video-layout-left" v-if="!isPortrait"><scroller class="video-layout-left-scroll" scroll-y="true" show-scrollbar="false"><div class="video-layout-left-content"><div class="video-layout-left-items">
       <div class="rail-button rail-button-accent" @click="togglePlayback">
         <text class="video-rail-label">{{ playing ? '暂停' : '播放' }}</text>
       </div>
       <text class="rail-progress">{{ fileName || '视频' }}</text>
       <text class="rail-progress">{{ timeText }}</text>
     </div></div></scroller></div>
-    <div class="video-layout-center">
+    <div :class="videoCenterClass">
     <div class="center-content video-center">
       <text v-if="!started && !error" class="video-message">正在初始化播放器…</text>
       <text v-else-if="error" class="video-message">{{ error }}</text>
     </div>
     </div>
-    <div class="video-layout-right"><scroller class="video-layout-right-scroll" scroll-y="true" show-scrollbar="false"><div class="video-layout-right-content">
+    <div class="video-layout-right" v-if="!isPortrait"><scroller class="video-layout-right-scroll" scroll-y="true" show-scrollbar="false"><div class="video-layout-right-content">
       <div class="rail-button" @click="seekBy(-10000)">
         <text class="video-rail-label">-10s</text>
       </div>
@@ -29,9 +36,23 @@
         <image class="material-icon" src="/assets/icons/settings.png" />
       </div>
     </div></scroller></div>
+    <div class="video-portrait-controls" v-if="isPortrait">
+      <div class="rail-button video-portrait-control" @click="seekBy(-10000)">
+        <text class="video-rail-label">-10s</text>
+      </div>
+      <div class="rail-button rail-button-accent video-portrait-control" @click="togglePlayback">
+        <text class="video-rail-label">{{ playing ? '暂停' : '播放' }}</text>
+      </div>
+      <div class="rail-button video-portrait-control" @click="seekBy(10000)">
+        <text class="video-rail-label">+10s</text>
+      </div>
+      <div class="rail-button video-portrait-control" @click="toggleSettings">
+        <image class="material-icon" src="/assets/icons/settings.png" />
+      </div>
+    </div>
     <div class="video-layout-dialog-host">
       <div class="reader-panel-mask page-frame-dialog-mask" v-if="settingsVisible" @click="closeSettings">
-        <div class="reader-panel" @click.stop>
+        <div :class="videoSettingsCardClass" @click.stop>
           <div class="reader-panel-header" :style="{flexDirection: 'row'}">
             <text class="reader-panel-title">播放设置</text>
             <div class="reader-panel-close" @click="closeSettings">
@@ -85,11 +106,11 @@ function resolveVideoRect(info) {
   if (!info || info.ok !== true) return VIDEO_FB_RECT_LANDSCAPE
   const w = Number(info.fbVirtualWidth) || 0
   const h = Number(info.fbVirtualHeight) || 0
-  // 竖向 fb（宽 < 高）= E7 Pro 这类原生竖屏机：画面占满整宽，高度按 16:9 取，
-  // 留出底部控制条空间。
-  if (w > 0 && h > w) {
+  const bpp = Number(info.fbBpp) || 0
+  // X5 也使用竖向 framebuffer 坐标，但为 32bpp 并需要转置；E7 Pro 是原生竖屏 16bpp。
+  if (w > 0 && h > w && bpp === 16) {
     const vh = Math.min(Math.round((w * 9) / 16), h - 120)
-    return { transpose: 0, x: 0, y: 0, width: w, height: vh }
+    return { transpose: 0, x: 0, y: Math.round((h - vh) / 2), width: w, height: vh }
   }
   return VIDEO_FB_RECT_LANDSCAPE
 }
@@ -117,6 +138,23 @@ export default {
     }
   },
   computed: {
+    isPortrait() {
+      const layout = globalThis.$deviceProfile && globalThis.$deviceProfile.layout
+      return Boolean(layout) && layout.logicalHeight > layout.logicalWidth
+    },
+    videoLayoutClass() {
+      return this.isPortrait
+        ? 'video-player-page video-layout video-layout-portrait'
+        : 'video-player-page video-layout'
+    },
+    videoCenterClass() {
+      return this.isPortrait
+        ? 'video-layout-center video-layout-center-portrait'
+        : 'video-layout-center'
+    },
+    videoSettingsCardClass() {
+      return this.isPortrait ? 'reader-panel video-settings-card-portrait' : 'reader-panel'
+    },
     progressPercent() {
       if (this.durationMs <= 0) return '0%'
       return Math.max(0, Math.min(100, this.positionMs / this.durationMs * 100)) + '%'
@@ -334,6 +372,14 @@ export default {
 .video-layout-right-scroll { width:76px; height:0; flex:1; }
 .video-layout-right-content { width:76px; min-height:100%; flex-direction:column; align-items:center; justify-content:center; }
 .video-layout-dialog-host { position:absolute; left:0; right:0; top:0; bottom:0; z-index:40; }
+.video-layout-portrait { flex-direction:column; }
+.video-portrait-header { width:100%; height:64px; flex-shrink:0; flex-direction:row; align-items:center; padding:4px 8px; }
+.video-portrait-back-button { width:48px; height:48px; margin:0; }
+.video-portrait-title { flex:1; min-width:0; margin-left:8px; color:#ffffff; font-size:14px; text-overflow:ellipsis; }
+.video-portrait-time { margin-left:6px; color:#c8c8cf; font-size:11px; }
+.video-layout-center-portrait { width:100%; height:0; min-width:0; flex:1; }
+.video-portrait-controls { width:100%; height:72px; flex-shrink:0; flex-direction:row; align-items:center; justify-content:space-around; padding:0 12px; }
+.video-portrait-control { width:48px; height:48px; margin:0; }
 
 @import '../../styles/material.less';
 
@@ -361,6 +407,7 @@ export default {
 .video-settings-card {
   width: 420px;
 }
+.video-settings-card-portrait { width: 340px; }
 
 .video-setting-label {
   color: @on-surface;

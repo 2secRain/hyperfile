@@ -21,7 +21,7 @@
     </div></div></scroller></div>
     <div class="reader-layout-center">
       <text v-if="mode === 'paged'" class="reader-page-text" :style="textStyle">{{ pageText }}</text>
-      <scroller v-else class="reader-scroll-area" scroll-y="true" show-scrollbar="false">
+      <scroller v-else class="reader-scroll-area" :style="readerAreaStyle" scroll-y="true" show-scrollbar="false">
         <text class="reader-scroll-text" :style="textStyle">{{ rawText }}</text>
       </scroller>
     </div>
@@ -197,8 +197,18 @@ export default {
   onShow() { if (this && this.loadTarget) this.loadTarget() },
   onHide() { if (this && this.saveProgress) this.saveProgress() },
   computed: {
-    textStyle() {
+    readerAreaStyle() {
+      const geometry = readerTextGeometry()
       return {
+        width: geometry.width + 'px',
+        height: geometry.height + 'px'
+      }
+    },
+    textStyle() {
+      const geometry = readerTextGeometry()
+      return {
+        width: geometry.width + 'px',
+        height: geometry.height + 'px',
         fontSize: this.settings.fontSize + 'px',
         lineHeight: (this.settings.fontSize * this.settings.lineHeight) + 'px'
       }
