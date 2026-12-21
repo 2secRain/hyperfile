@@ -39,14 +39,14 @@ mkdir -p "$OUT" "$LIBS"
 # ---------------------------------------------------------------- toolchain
 find_gcc() {
   # Bootlin renames the tuple across releases (arm-buildroot-linux-uclibcgnueabihf,
-  # arm-linux-uclibcgnueabihf, ...). Never hardcode it — discover it from bin/.
+  # arm-linux-uclibcgnueabihf, ...). SDK packages may also nest bin/ or expose gcc
+  # as a symlink, so search the extracted SDK rather than assuming a flat bin/.
   local gcc
-  gcc="$(find "$TC_ROOT/bin" -maxdepth 1 -name '*-gcc' -type f 2>/dev/null | head -1 || true)"
-  [ -n "$gcc" ] || { echo "no *-gcc under $TC_ROOT/bin" >&2; exit 1; }
+  gcc="$(find "$TC_ROOT" \( -type f -o -type l \) -name '*-gcc' -print 2>/dev/null | head -1 || true)"
   printf '%s' "$gcc"
 }
 
-if [ ! -d "$TC_ROOT/bin" ]; then
+if [ -z "$(find_gcc)" ]; then
   echo "== fetching $TOOLCHAIN_TARBALL =="
   mkdir -p "$CACHE_DIR"
   if [ ! -f "$CACHE_DIR/$TOOLCHAIN_TARBALL" ]; then
@@ -63,6 +63,12 @@ if [ ! -d "$TC_ROOT/bin" ]; then
 fi
 
 GCC="$(find_gcc)"
+[ -n "$GCC" ] || {
+  echo "no executable *-gcc found under $TC_ROOT" >&2
+  find "$TC_ROOT" -maxdepth 5 \( -type f -o -type l \) -name '*gcc*' -print >&2 || true
+  exit 1
+}
+[ -x "$GCC" ] || { echo "compiler is not executable: $GCC" >&2; exit 1; }
 CC=("$GCC" -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard -mthumb)
 echo "== toolchain: $GCC =="
 "${CC[@]}" --version | head -1
