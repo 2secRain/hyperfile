@@ -1,6 +1,8 @@
 node_modules/
 dist/
 native/dist-arm64/
+native/dist-e7pro/
+.toolchain-cache/
 .falcon_/
 *.amr
 .DS_Store

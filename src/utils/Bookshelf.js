@@ -13,6 +13,7 @@
 import { fs, copyPath } from './FileSystem/FileSystem.js'
 import { buildPages, buildPagesNative } from './JsPagination.js'
 import { parseBookFile } from './BookFormats.js'
+import { textGeometry } from '../compat/device-profile.js'
 
 const SHELF_DIR = '/userdisk/HyperFile_Data/bookshelf'
 const SHELF_FILE = SHELF_DIR + '/shelf.json'
@@ -21,9 +22,8 @@ const LEGACY_SHELF_DIR = '/userdisk/HyperFile/bookshelf'
 let migrationChecked = false
 export const CHUNK_PAGES = 10
 
-// 与阅读页几何一致（800×254 横屏：文本区 624×230）
-const TEXT_WIDTH = 624
-const TEXT_HEIGHT = 230
+// 与阅读页几何一致：文本区尺寸由设备画像推导（800×254 横屏 → 624×230，
+// 无画像时沿用该默认值）。入架分页与阅读必须同尺寸，否则页码与进度会错位。
 const ADD_MAX_CHARS = 3000000
 
 function sanitizeId(name) {
@@ -44,9 +44,10 @@ export function chunkIndexOf(page) {
 }
 
 export function paginationOptions(settings) {
+  const geo = textGeometry(globalThis.$deviceProfile)
   return {
-    unitsPerLine: Math.max(8, Math.floor(TEXT_WIDTH / (settings.fontSize / 2))),
-    linesPerPage: Math.max(1, Math.floor(TEXT_HEIGHT / (settings.fontSize * settings.lineHeight)))
+    unitsPerLine: Math.max(8, Math.floor(geo.width / (settings.fontSize / 2))),
+    linesPerPage: Math.max(1, Math.floor(geo.height / (settings.fontSize * settings.lineHeight)))
   }
 }
 

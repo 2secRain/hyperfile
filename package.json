@@ -28,7 +28,8 @@
     "build:native": "npm run build:native:armv7 && npm run build:native:arm64",
     "check": "aiot-cli check",
     "check:beta": "aiot-cli check -b",
-    "build:native:video": "bash tools/build-video-player.sh"
+    "build:native:video": "bash tools/build-video-player.sh",
+    "build:native:e7pro": "bash tools/build-e7pro.sh"
   },
   "keywords": [
     "iot",

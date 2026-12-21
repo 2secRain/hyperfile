@@ -22,6 +22,9 @@ jobs:
   app-build:
     name: Falcon app package
     runs-on: ubuntu-latest
+    # feature/e7pro-port is built by e7pro.yml instead: that branch needs uClibc-ng
+    # artifacts, and a glibc libs/ in the same AMR would silently ship unloadable .so files.
+    if: github.ref != 'refs/heads/feature/e7pro-port'
     steps:
       - name: Checkout
         uses: actions/checkout@v4

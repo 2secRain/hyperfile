@@ -75,10 +75,24 @@
 
 <script>
 
-// X5 的逻辑 UI 为 800×254，但 /dev/fb0 是 254×800 竖向坐标。
-// 中间逻辑区域 (68,12,656,230) 映射到 framebuffer (12,76,230,656)。
-// 使用顺时针转置把横向 UI 画面映射到物理 framebuffer。
-const VIDEO_FB_RECT = { transpose: 1, x: 12, y: 76, width: 230, height: 656 }
+// 画面矩形必须按**实际 framebuffer 几何**推导，不能写死：
+// X5 的逻辑 UI 为 800×254，但 /dev/fb0 是 254×800 竖向坐标，需要顺时针转置；
+// E7 Pro 的 /dev/fb0 是 480×640 原生竖向、rotate=0，JS 直接给 fb 坐标、transpose=0。
+// native 的 info() 会回报 fbVirtualWidth/Height 与 fbBpp，据此分支即可，页面上不留机型名判断。
+const VIDEO_FB_RECT_LANDSCAPE = { transpose: 1, x: 12, y: 76, width: 230, height: 656 }
+
+function resolveVideoRect(info) {
+  if (!info || info.ok !== true) return VIDEO_FB_RECT_LANDSCAPE
+  const w = Number(info.fbVirtualWidth) || 0
+  const h = Number(info.fbVirtualHeight) || 0
+  // 竖向 fb（宽 < 高）= E7 Pro 这类原生竖屏机：画面占满整宽，高度按 16:9 取，
+  // 留出底部控制条空间。
+  if (w > 0 && h > w) {
+    const vh = Math.min(Math.round((w * 9) / 16), h - 120)
+    return { transpose: 0, x: 0, y: 0, width: w, height: vh }
+  }
+  return VIDEO_FB_RECT_LANDSCAPE
+}
 
 export default {
   name: 'video-player',
@@ -97,6 +111,7 @@ export default {
       closing: false,
       aspectMode: 'contain',
       outputFps: 24,
+      fbRect: VIDEO_FB_RECT_LANDSCAPE,
       audioEnabled: true,
       settingsVisible: false
     }
@@ -150,15 +165,30 @@ export default {
         if (!this.player || typeof this.player.open !== 'function') {
           throw new Error('原生播放器模块未提供 open()')
         }
+        this.applyDeviceGeometry()
         this.openPlayer(0)
       } catch (e) {
         this.error = e && e.message ? e.message : String(e)
         this.state = 'error'
       }
     },
+    applyDeviceGeometry() {
+      // info() 失败不致命：退回 X5 那套转置矩形，老机型行为不变。
+      try {
+        if (typeof this.player.info !== 'function') return
+        const info = this.player.info()
+        this.fbRect = resolveVideoRect(info)
+        // 单核 Cortex-A7 上没有多核余量，24fps 的送屏节拍会把解码线程压成持续满载；
+        // 竖向 16bpp 机型先按 18fps 起步（预转码约定 15–20fps），真机再调。
+        const vertical = this.fbRect.transpose === 0
+        if (vertical && this.outputFps > 18) this.outputFps = 18
+      } catch (e) {
+        this.fbRect = VIDEO_FB_RECT_LANDSCAPE
+      }
+    },
     openPlayer(startMs) {
       // 15th native argument selects stretch (1) or preserve-aspect (0).
-      const rect = VIDEO_FB_RECT
+      const rect = this.fbRect || VIDEO_FB_RECT_LANDSCAPE
       const result = this.player.open(
         this.filePath, startMs || 0, this.durationMs || 0, this.outputFps, this.audioEnabled ? 1 : 0,
         rect.transpose, rect.x, rect.y, rect.width, rect.height,

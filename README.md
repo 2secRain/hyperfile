@@ -25,3 +25,22 @@ npm run build
 
 生成的 `libs/libjsapi_player.so` 会随 AMR 打包。设备需确认 `/usr/bin/ffmpeg`、`/usr/bin/aplay` 可执行，且 `/dev/fb0` 为可写 32bpp framebuffer。尚未在 X5 实机完成本分支的编译和播放验证；不要把成功打包等同于实机播放成功。
 
+## 听力宝 E7 Pro 移植（分支 `feature/e7pro-port`）
+
+第二目标设备为网易有道听力宝 E7 Pro（Rockchip RV1106G，单核 Cortex-A7）。它与 X5 不兼容，原因在 C 库与显示后端：
+
+- 系统为 Buildroot 2021.11 / Linux 5.10.160 / armv7l 硬浮点，C 库是 **uClibc-ng 1.0.43**（loader `/lib/ld-uClibc.so.0`）。仓库里原有的 `libs/*.so` 全部链接 glibc 的 `libc.so.6`，在该 rootfs 上无法加载，因此必须重新交叉构建，不能复用。
+- 显示为 `/dev/fb0` **480×640 @16bpp RGB565**，`stride=960`、`virtual_size` 等于可见尺寸 ⇒ 无双缓冲、不支持 fb pan；X5 那套 32bpp + pan 双缓冲的写法在这里不成立。
+- 音频有 ALSA（`libasound.so.2`）但**没有 aplay**，所以出声改用设备自带 `ffmpeg -f alsa`。
+- RV1106 只有 VEPU（编码）没有 VDEC，**不存在硬件解码**，视频只能软解；播放器据此把输出压到 480×360 以内并把目标帧率降到 18fps。
+
+构建方式与 X5 不同：Zig 0.17 没有 uClibc 目标，改用 Bootlin 预编译工具链，由 `.github/workflows/e7pro.yml` 在本仓库的这条分支上执行。
+
+```bash
+npm run build:native:e7pro   # 拉取/复用工具链，按 PLAYER_DEVICE=1 重建全部 native
+npm run build                # 打包 AMR
+```
+
+`tools/build-e7pro.sh` 会自检产物的 `Machine=ARM`、硬浮点标记、`NEEDED` 不含 `libc.so.6`，并确认 `custom_init_jsapis` 已导出；它会移除 glibc 版的 `libs/libjsapi_fs.so`，让宿主的内置 fs JSAPI 生效。机型差异集中在 `native/player.c` 顶部的 `PLAYER_DEVICE` 常量块与 `src/compat/device-profile.js`，页面里不散落型号分支。
+
+⚠️ 截至本次改动，设备已从工作机断开，**所有真机结论均为待验**：软解实际帧率、`ffmpeg -f alsa` 能否出声与时钟、uClibc 产物能否被宿主加载、`import('fs')` 是否命中内置模块、480×640 视口与触控坐标、以及桌面页（按 710×254 横屏条带整页设计，竖屏需重排）的显示效果，都需在接回设备后逐项确认。详见 [docs/E7PRO_PORT.md](<docs/E7PRO_PORT.md>) 与 [docs/E7PRO_PROGRESS.md](<docs/E7PRO_PROGRESS.md>)。

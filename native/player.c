@@ -164,6 +164,48 @@ static void raise_audio_thread_prio(void); /* 定义在 RING 水位区（feeder 
 #define APLAY_LOG_PATH "/tmp/vp_aplay.log"
 #define TREND_LOG_PATH "/tmp/vp_trend.log" /* v2.9.4 直播长跑趋势落盘（约 1 行/秒；不依赖 JS/屏幕状态） */
 
+/* ---------------- 机型后端开关 ----------------
+ * PLAYER_DEVICE=0 → X5 (CV1826)：32bpp cvifb + fb pan 双缓冲 + /usr/bin/aplay
+ * PLAYER_DEVICE=1 → E7 Pro (RV1106G)：16bpp RGB565 单缓冲 fb0 + ffmpeg 直接写 ALSA
+ *
+ * 依据见 docs/E7PRO_PORT.md 的实测记录：E7 Pro 的 /dev/fb0 为 480x640@16bpp、
+ * stride=960、virtual_size 等于可见尺寸（无双缓冲、pan 不可用）；设备上没有 aplay
+ * 这个二进制，但自带 ffmpeg 4.4.1 是 --enable-outdevs --enable-alsa 构建的，可以直接
+ * 把 PCM 交给 ALSA。SoC 无 VDEC 且仅单核 Cortex-A7，解码线程数收为 1。 */
+#ifndef PLAYER_DEVICE
+#define PLAYER_DEVICE 0
+#endif
+
+#if PLAYER_DEVICE == 1
+#define FB_REQUIRE_BPP      16
+#define FB_REQUIRE_BPP_STR  "16"
+#define FB_BYTES_PER_PIXEL  2u
+#define FB_VIDFMT           "rgb565le"
+#define DECODER_THREADS     "1"
+#define AUDIO_BACKEND_ALSA  1
+/* 单帧 480x360x2 = 337KB，8MB ≈ 24 帧 ≈ 1.2s 解码前置存量。
+ * X5 用 20MB 是因为 4 核有余量；E7 Pro 整机仅约 52MB 可用，
+ * 再深就要把 ffmpeg 子进程自己的解码缓冲和 JS 堆挤掉。 */
+#define VIDEO_PIPE_WANT     (8 * 1024 * 1024)
+#else
+#define FB_REQUIRE_BPP      32
+#define FB_REQUIRE_BPP_STR  "32"
+#define FB_BYTES_PER_PIXEL  4u
+#define FB_VIDFMT           "rgb32"
+#define DECODER_THREADS     "4"
+#define AUDIO_BACKEND_ALSA  0
+#define VIDEO_PIPE_WANT     (20 * 1024 * 1024)
+#endif
+
+/* 出声进程：X5 用 aplay 读 stdin；E7 Pro 用 ffmpeg 从 stdin 读 raw PCM 再写 alsa。
+ * 两者都保持"阻塞写管道"的语义 —— 音画同步锚（audio_anchor_ms）依赖消费端
+ * 恒速拉取，换成非阻塞后端会让整条对齐逻辑失效。 */
+#if AUDIO_BACKEND_ALSA
+#define AUDIO_OUT_PATH FFMPEG_PATH
+#else
+#define AUDIO_OUT_PATH APLAY_PATH
+#endif
+
 #define ST_IDLE 0
 #define ST_PLAYING 1
 #define ST_PAUSED 2
@@ -245,7 +287,7 @@ static int fb_open(void) {
     if (read_pair_file(FB_VSIZE_PATH, &vsize[0], &vsize[1]) != 0) return -1;
     g_fb.xres_virtual = (int)vsize[0];
     g_fb.yres_virtual = (int)vsize[1];
-    if (g_fb.line_length <= 0 || g_fb.bpp != 32 || g_fb.yres_virtual <= 0) return -1;
+    if (g_fb.line_length <= 0 || g_fb.bpp != FB_REQUIRE_BPP || g_fb.yres_virtual <= 0) return -1;
     g_fb.visible_h = 0;
     if (read_text_file(FB_MODES_PATH, modes, sizeof(modes)) > 0) {
         g_fb.visible_h = parse_mode_height(modes);
@@ -281,12 +323,14 @@ static void fb_close(void) {
     }
 }
 
-/* 贴一帧：**写入所有缓冲块**，而不是只写当前 pan 显示的那一块。
+/* 贴一帧。
  *
- * 为什么：框架是双缓冲 + pan 切换。只写当前显示块的话，框架一 pan，
- * 用户就会看到另一块缓冲里的旧内容 —— 表现为"闪上一帧旧画面"。
- * 两块都写之后，无论 pan 到哪一块，视频都是一样的新帧。
- * 代价是每帧两次 memcpy（254x452x4 ≈ 458KB → 916KB，24fps 约 22MB/s），可忽略。 */
+ * X5（PLAYER_DEVICE=0）：框架是双缓冲 + pan 切换，必须**写入所有缓冲块**，而不是只写
+ *   当前 pan 显示的那一块。只写当前块的话，框架一 pan，用户就会看到另一块缓冲里的旧
+ *   内容 —— 表现为"闪上一帧旧画面"。两块都写之后，无论 pan 到哪一块，视频都是一样的
+ *   新帧。代价是每帧两次 memcpy（254x452x4 ≈ 458KB → 916KB，24fps 约 22MB/s），可忽略。
+ * E7 Pro（PLAYER_DEVICE=1）：virtual_size 等于可见尺寸，g_fb.buffers 恒为 1，循环自然
+ *   退化为单块写入；每帧 480x270x2 ≈ 253KB，比 X5 双写还省一半带宽。 */
 static int fb_blit(const unsigned char *frame, int x, int y, int w, int h) {
     int buf;
     int row;
@@ -296,9 +340,11 @@ static int fb_blit(const unsigned char *frame, int x, int y, int w, int h) {
         size_t base = (size_t)buf * (size_t)(g_fb.visible_h > 0 ? g_fb.visible_h : g_fb.yres_virtual) *
                       (size_t)g_fb.line_length;
         for (row = 0; row < h; row++) {
-            size_t off = base + (size_t)(y + row) * (size_t)g_fb.line_length + (size_t)x * 4u;
-            if (off + (size_t)w * 4u > g_fb.map_len) return -1;
-            memcpy(g_fb.map + off, frame + (size_t)row * (size_t)w * 4u, (size_t)w * 4u);
+            size_t row_bytes = (size_t)w * FB_BYTES_PER_PIXEL;
+            size_t off = base + (size_t)(y + row) * (size_t)g_fb.line_length +
+                         (size_t)x * FB_BYTES_PER_PIXEL;
+            if (off + row_bytes > g_fb.map_len) return -1;
+            memcpy(g_fb.map + off, frame + (size_t)row * row_bytes, row_bytes);
         }
     }
     return 0;
@@ -567,7 +613,7 @@ static int spawn_ffmpeg(struct session *s, long start_ms, int with_audio) {
          * 20MB≈45 帧≈**1.5s** 解码前置存量：停顿由存量顶上、画面不冻 → 不需要追赶 →
          * 从根上消掉"卡-追"循环。深度**须略小于**音频侧延迟（直播 aplay 管道 256KB + ALSA
          * ≈1.68s），差额交给 video_thread 的自适应 align 补平。 */
-        int cap = 20 * 1024 * 1024;
+        int cap = VIDEO_PIPE_WANT;
         int got = -1;
         while (cap >= 1048576) {
             got = fcntl(vpipe[1], F_SETPIPE_SZ, cap);
@@ -587,8 +633,8 @@ static int spawn_ffmpeg(struct session *s, long start_ms, int with_audio) {
             int dfd = open("/tmp/vp_pipe.log", O_WRONLY | O_CREAT | O_TRUNC, 0644);
             if (dfd >= 0) {
                 char lb[160];
-                int n = snprintf(lb, sizeof(lb), "video pipe want=20971520 got=%d bytes=%ld errno=%d\n",
-                                 got, g_vpipe_bytes, g_vpipe_errno);
+                int n = snprintf(lb, sizeof(lb), "video pipe want=%d got=%d bytes=%ld errno=%d\n",
+                                 VIDEO_PIPE_WANT, got, g_vpipe_bytes, g_vpipe_errno);
                 if (n > 0) {
                     if (write(dfd, lb, (size_t)n) < 0) { /* ignore */ }
                 }
@@ -597,6 +643,20 @@ static int spawn_ffmpeg(struct session *s, long start_ms, int with_audio) {
         }
     }
     if (with_audio) fcntl(apipe[1], F_SETPIPE_SZ, 262144);
+#if PLAYER_DEVICE == 1
+    /* E7 Pro：/dev/fb0 为 480x640 原生竖向、rotate=0，不需要 X5 那套
+     * transpose + hflip + vflip 定向补偿。JS 侧直接传 fb 坐标系下的目标矩形，
+     * native 只做缩放/补边 + 像素格式转换，滤镜链更短 → 单核 A7 少一次全帧重排。
+     * 输出用 rgb565le，与 fb0 的 16bpp RGB565 内存布局逐字节一致（stride 960 = 480×2）。 */
+    if (s->scale_mode) {
+        snprintf(vf, sizeof(vf), "scale=%d:%d,format=" FB_VIDFMT, s->out_w, s->out_h);
+    } else {
+        snprintf(vf, sizeof(vf),
+                 "scale=%d:%d:force_original_aspect_ratio=decrease,"
+                 "pad=%d:%d:(ow-iw)/2:(oh-ih)/2,format=" FB_VIDFMT,
+                 s->out_w, s->out_h, s->out_w, s->out_h);
+    }
+#else
     /* Raw portrait streams are rotated to landscape before scaling. The final transpose
      * maps the landscape UI frame into X5's portrait framebuffer coordinates. */
     if (s->portrait) {
@@ -619,6 +679,7 @@ static int spawn_ffmpeg(struct session *s, long start_ms, int with_audio) {
                  "pad=%d:%d:(ow-iw)/2:(oh-ih)/2,transpose=%d,hflip,vflip,format=rgb32",
                  s->out_h, s->out_w, s->out_h, s->out_w, s->transpose);
     }
+#endif
     snprintf(ss, sizeof(ss), "%ld.%03ld", (long)(start_ms / 1000), (long)(start_ms % 1000));
     snprintf(rbuf, sizeof(rbuf), "%d", s->fps);
     snprintf(arbuf, sizeof(arbuf), "%d", s->audio_rate > 0 ? s->audio_rate : 44100);
@@ -659,8 +720,9 @@ static int spawn_ffmpeg(struct session *s, long start_ms, int with_audio) {
             argv[i++] = "-loglevel";
             argv[i++] = "error";
             argv[i++] = "-threads";
-            argv[i++] = "4"; /* v1.9.5：4 线程吃满 4×A53（v2.6.0 起源分辨率受 310K 像素预算约束，
-                              * 内存 ~10MB 可控）；音频链多为阻塞等待，实测不需要独占核 */
+            argv[i++] = DECODER_THREADS; /* v1.9.5：4 线程吃满 4×A53（v2.6.0 起源分辨率受 310K 像素预算约束，
+                              * 内存 ~10MB 可控）；音频链多为阻塞等待，实测不需要独占核。
+                              * E7 Pro 单核 Cortex-A7 → DECODER_THREADS 收为 1。 */
             argv[i++] = "-skip_loop_filter";
             argv[i++] = "all"; /* v1.9.5：跳过 h264 环路滤波（解码成本 ~25%）——254px 屏上
                                 * 去块纹路不可见，换来的吞吐余量直接决定是否掉帧 */
@@ -774,7 +836,7 @@ static int spawn_ffmpeg(struct session *s, long start_ms, int with_audio) {
             argv[i++] = "-loglevel";
             argv[i++] = "error";
             argv[i++] = "-threads";
-            argv[i++] = "4"; /* v1.9.5：同上（源分辨率受像素预算约束） */
+            argv[i++] = DECODER_THREADS; /* v1.9.5：同上（源分辨率受像素预算约束）；E7 Pro 单核为 1 */
             argv[i++] = "-skip_loop_filter";
             argv[i++] = "all"; /* v1.9.5：同上（解码降本 ~25%） */
             /* 拆进程后 dash 视频走本分支 —— 探测上限必须与音频分支一致：
@@ -1001,6 +1063,58 @@ static int spawn_aplay(struct session *s, const char *device) {
         return -1;
     }
     if (pid == 0) {
+#if AUDIO_BACKEND_ALSA
+        /* E7 Pro 上没有 aplay 二进制，但自带 ffmpeg 是 --enable-outdevs --enable-alsa
+         * 构建（实测 `-h demuxer=alsa` / `-h device=alsa` 均在）。改为让 ffmpeg 从
+         * stdin 读 raw PCM 再写 alsa 设备：消费端仍按实时速率阻塞拉取，
+         * audio_anchor_ms 依赖的"写出量 − 未发声存量"模型不变。
+         * buffer_time/period_time 是 alsa 私有输出选项，必须紧跟在 `-f alsa` 之后。 */
+        char *argv[32];
+        int i = 0;
+        char ratebuf[16];
+        snprintf(ratebuf, sizeof(ratebuf), "%d", s->audio_rate > 0 ? s->audio_rate : 44100);
+        setpgid(0, 0);
+        if (dup2(ppipe[0], 0) < 0) _exit(126);
+        close(ppipe[0]);
+        close(ppipe[1]);
+        {
+            /* 与 aplay 分支复用同一日志路径，便于 probe_alsa_buffer 与排障脚本不改名。 */
+            int alog = open(APLAY_LOG_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            if (alog >= 0) {
+                dup2(alog, 1);
+                dup2(alog, 2);
+                close(alog);
+            }
+        }
+        argv[i++] = "ffmpeg";
+        argv[i++] = "-nostdin"; /* 必须保留：不关交互键盘读取，ffmpeg 会和 PCM 输入抢 fd 0 → 音频丢字节 */
+        argv[i++] = "-hide_banner";
+        argv[i++] = "-loglevel";
+        argv[i++] = "error";
+        argv[i++] = "-f";
+        argv[i++] = "s16le";
+        argv[i++] = "-ar";
+        argv[i++] = ratebuf;
+        argv[i++] = "-ac";
+        argv[i++] = "2";
+        argv[i++] = "-i";
+        argv[i++] = "-"; /* = pipe:0，直接读 fd 0；Buildroot 上 /dev/fd 不一定存在，别用 /dev/fd/0 */
+        argv[i++] = "-vn";
+        argv[i++] = "-f";
+        argv[i++] = "alsa";
+        if (s->audio_is_bt) {
+            /* A2DP 缓冲定档与 X5 的 -B 600000/-F 100000 对齐：与环滞回组成 ~1.6s 抗断防御。 */
+            argv[i++] = "-buffer_time";
+            argv[i++] = "600000";
+            argv[i++] = "-period_time";
+            argv[i++] = "100000";
+        }
+        argv[i++] = (char *)(use && use[0] ? use : "default");
+        argv[i] = NULL;
+        setpriority(PRIO_PROCESS, 0, -10);
+        execv(AUDIO_OUT_PATH, argv);
+        _exit(127);
+#else
         char *argv[24];
         int i = 0;
         char ratebuf[16];
@@ -1047,8 +1161,9 @@ static int spawn_aplay(struct session *s, const char *device) {
         /* aplay（音频消费端）提优先级：不被 ffmpeg 软解线程周期性抢占 → 供给抖动=零星卡顿。
          * child 已独立进程组（setpgid），process 级设置仅影响自身。root 下生效，失败无害。 */
         setpriority(PRIO_PROCESS, 0, -10);
-        execv(APLAY_PATH, argv);
+        execv(AUDIO_OUT_PATH, argv);
         _exit(127);
+#endif
     }
     close(ppipe[0]);
     s->aplay_pid = pid;
@@ -1185,6 +1300,16 @@ static void probe_alsa_buffer(struct session *s) {
     if (s->audio_is_bt) {
         s->alsa_buf_bytes = (long)(0.6 * (double)(s->audio_rate > 0 ? s->audio_rate : 44100) * 4.0);
     }
+#if AUDIO_BACKEND_ALSA
+    /* E7 Pro 的出声进程是 `ffmpeg -f alsa`，它不像 aplay -v 那样打印 setup dump，
+     * 上面的 strstr("buffer_size") 必然落空 → 非蓝牙路径会停在 alsa_buf_bytes=0，
+     * 音画同步锚里"未发声存量"这一项就没了。这里按名义缓冲回退：
+     * 内置扬声器未显式指定 buffer_time，取 alsa 输出的常见量级 0.5s。
+     * 真机待验：`cat /proc/asound/card0/pcm0p/sub0/hw_params` 核对实际 buffer_size。 */
+    if (s->alsa_buf_bytes <= 0) {
+        s->alsa_buf_bytes = (long)(0.5 * (double)(s->audio_rate > 0 ? s->audio_rate : 44100) * 4.0);
+    }
+#endif
 }
 
 /* ---- v2.1.0 视频流重启（强制重同步 / 断流重连共用）---- */
@@ -1246,7 +1371,7 @@ static int restart_video_synced(struct session *s) {
 
 static void *video_thread(void *arg) {
     struct session *s = (struct session *)arg;
-    size_t fsz = (size_t)s->out_w * (size_t)s->out_h * 4u;
+    size_t fsz = (size_t)s->out_w * (size_t)s->out_h * FB_BYTES_PER_PIXEL;
     unsigned char *buf = s->frame;
     int failed = 0;
 
@@ -2117,7 +2242,7 @@ static JSValue js_open(JSContext *ctx, JSValueConst this_val, int argc, JSValueC
         res = JS_NewObject(ctx);
         mk_bool(ctx, "ok", 0, res);
         mk_str(ctx, "code", "PLAYER_FB_FAILED", res);
-        mk_str(ctx, "error", "/dev/fb0 打开失败（需要 32bpp 且可写）", res);
+        mk_str(ctx, "error", "/dev/fb0 打开失败（需要 " FB_REQUIRE_BPP_STR "bpp 且可写）", res);
         return res;
     }
 
@@ -2186,7 +2311,7 @@ static JSValue js_open(JSContext *ctx, JSValueConst this_val, int argc, JSValueC
     s->state = ST_PLAYING;
     s->has_session = 1;
     if (!s->frame) {
-        s->frame = (unsigned char *)malloc((size_t)w * (size_t)h * 4u);
+        s->frame = (unsigned char *)malloc((size_t)w * (size_t)h * FB_BYTES_PER_PIXEL);
         if (!s->frame) {
             session_reset(s);
             pthread_mutex_unlock(&s->mu);
@@ -2478,7 +2603,8 @@ static JSValue js_info(JSContext *ctx, JSValueConst this_val, int argc, JSValueC
     mk_int(ctx, "fbVirtualHeight", vsize[1], res);
     mk_int(ctx, "fbMapped", g_fb.map ? 1 : 0, res);
     mk_str(ctx, "ffmpeg", FFMPEG_PATH, res);
-    mk_str(ctx, "aplay", APLAY_PATH, res);
+    mk_str(ctx, "aplay", AUDIO_OUT_PATH, res); /* 字段名保留（前端读 info.aplay）；E7 Pro 上是 ffmpeg */
+    mk_str(ctx, "audioBackend", AUDIO_BACKEND_ALSA ? "alsa" : "aplay", res);
     return res;
 }
 
